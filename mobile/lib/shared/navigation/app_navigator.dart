@@ -46,7 +46,9 @@ class AppNavigator {
     WidgetBuilder builder, {
     Color? backgroundColor,
     Color? barrierColor,
-    ShapeBorder? shape,
+    ShapeBorder shape = const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
     bool isScrollControlled = false,
     bool useSafeArea = false,
   }) => showModalBottomSheet<T>(

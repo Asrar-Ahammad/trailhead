@@ -41,6 +41,10 @@ import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cu
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/widgets/form_bottom_sheet.dart';
 import 'package:trailhead_mobile/shared/widgets/form_sheet_number_field.dart';
+import 'package:trailhead_mobile/features/audio/domain/audio_repository_ui_sounds.dart';
+import 'package:trailhead_mobile/features/audio/domain/audio_use_case_play_ui_sound.dart';
+import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/run_tracking_widget_target_pace_sheet.dart';
+import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/widgets/shoe_photo.dart';
 
 const colors = AppColors.dark;
@@ -95,6 +99,15 @@ class LayoutHapticsRepository implements HapticsRepository {
 
   @override
   Future<void> play(HapticEffect effect) async {}
+}
+
+class LayoutAudioRepository implements AudioRepository {
+  @override
+  bool get isEnabled => false;
+  @override
+  Future<bool> setEnabled(bool enabled) async => true;
+  @override
+  Future<void> play(AudioCue cue) async {}
 }
 
 class LayoutGoalsRepository implements GoalsRepository {
@@ -523,6 +536,78 @@ void main() {
       );
     },
   );
+
+  testWidgets('target pace stays on one line and adjusts by ten seconds', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    final tracker = LayoutRunTrackerCubit()..setTargetPace(null);
+    final audioRepo = LayoutAudioRepository();
+    final hapticsRepo = LayoutHapticsRepository();
+    final audio = AudioCubit(audioRepo, PlayUiSound(audioRepo));
+    final haptics = HapticsCubit(hapticsRepo, PlayHapticFeedback(hapticsRepo));
+    addTearDown(tracker.close);
+    addTearDown(audio.close);
+    addTearDown(haptics.close);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<RunTrackerCubit>.value(value: tracker),
+          BlocProvider.value(value: audio),
+          BlocProvider.value(value: haptics),
+        ],
+        child: layoutHarness(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => TargetPaceSheet.show(context, colors),
+              child: const Text('Pace'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Pace'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<BottomSheet>(find.byType(BottomSheet)).backgroundColor,
+      colors.surface,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(TargetPaceSheet),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    final plus = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Faster',
+    );
+    expect(find.text('None'), findsOneWidget);
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(tracker.state.targetPaceSPerKm, 350);
+
+    await tester.tap(find.byTooltip('Slower'));
+    await tester.pumpAndSettle();
+    expect(tracker.state.targetPaceSPerKm, 360);
+    final pace = tester.renderObject<RenderParagraph>(find.text('06:00/km'));
+    expect(pace.maxLines, 1);
+    expect(pace.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
+
+    tracker.setTargetPace(10);
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(plus).onPressed, isNull);
+    await tester.tap(find.text('Clear Target Pace'));
+    await tester.pumpAndSettle();
+    expect(tracker.state.targetPaceSPerKm, isNull);
+    await tester.tap(find.text('Set Default (06:00/km)'));
+    await tester.pumpAndSettle();
+    expect(tracker.state.targetPaceSPerKm, 360);
+  });
 
   testWidgets('run metrics and finish sheet remain usable with large text', (
     tester,

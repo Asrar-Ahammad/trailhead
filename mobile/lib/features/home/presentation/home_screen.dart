@@ -197,7 +197,7 @@ class _HomeScreenState extends State<_HomeDashboard> {
                         context,
                         (_) =>
                             HomeWeatherDetails(colors: retroColors, data: data),
-                        backgroundColor: Colors.transparent,
+                        backgroundColor: retroColors.surface,
                         barrierColor: Colors.black.withValues(alpha: 0.35),
                         isScrollControlled: true,
                         useSafeArea: true,
