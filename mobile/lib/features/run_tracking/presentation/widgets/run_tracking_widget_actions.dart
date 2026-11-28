@@ -1,4 +1,3 @@
-import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_format_activity.dart';
 import 'package:trailhead_mobile/shared/widgets/inset_sheet_body.dart';
 import 'package:trailhead_mobile/shared/widgets/shoe_photo.dart';
 import 'package:trailhead_mobile/features/run_tracking/state_management/run_tracking_bloc_workout_actions.dart';
@@ -14,11 +13,12 @@ import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/coun
 import 'package:trailhead_mobile/shared/widgets/pressable_scale.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
-import 'package:trailhead_mobile/shared/theme/app_spacing.dart';
 import 'package:trailhead_mobile/shared/state_management/global/shoes_cubit_inventory.dart';
 import 'package:trailhead_mobile/features/shoes/presentation/shoe_management_screen.dart';
 import 'package:trailhead_mobile/features/shoes/domain/shoes_repository_inventory.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import 'run_tracking_widget_target_pace_sheet.dart';
 
 Future<void> _maybePromptWeightAndStart(
   BuildContext context,
@@ -434,18 +434,7 @@ class RunActionControlsState extends State<RunActionControls> {
                       onTap: () {
                         if (isIdle) {
                           context.read<HapticsCubit>().lightImpact();
-                          AppNavigator.bottomSheet(
-                            context,
-                            (ctx) => _TargetPaceSelectorSheet(colors: colors),
-                            isScrollControlled: true,
-                            backgroundColor: Colors.transparent,
-                            barrierColor: Colors.black.withValues(alpha: 0.35),
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(28),
-                              ),
-                            ),
-                          );
+                          TargetPaceSheet.show(context, colors);
                         }
                       },
                     ),
@@ -526,12 +515,9 @@ class RunActionControlsState extends State<RunActionControls> {
                 shoes: shoes,
                 selectedShoeId: state.selectedShoeId,
               ),
-              backgroundColor: Colors.transparent,
+              backgroundColor: colors.surface,
               barrierColor: colors.background.withValues(alpha: 0.6),
               isScrollControlled: true,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-              ),
             );
           },
           child: Container(
@@ -646,137 +632,6 @@ class _CircularAction extends StatelessWidget {
   }
 }
 
-class _TargetPaceSelectorSheet extends StatelessWidget {
-  const _TargetPaceSelectorSheet({required this.colors});
-  final AppColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final trackerState = context.watch<RunTrackerCubit>().state;
-    final notifier = context.read<RunTrackerCubit>();
-
-    final currentPace = trackerState.targetPaceSPerKm;
-    final String paceStr = currentPace != null
-        ? RunFormatUtils.formatPaceSeconds(
-            currentPace.toDouble(),
-            useMiles: false,
-          )
-        : 'None';
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
-        child: Container(
-          decoration: BoxDecoration(
-            color: colors.surface.withValues(alpha: isDark ? 0.85 : 0.90),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(
-              color: colors.border.withValues(alpha: 0.5),
-              width: 1,
-            ),
-          ),
-          child: InsetSheetBody(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colors.textSecondary.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Target Pace',
-                  style: AppTextStyles.headline(color: colors.textPrimary),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        PhosphorIcons.minusCircleFill,
-                        color: colors.accent,
-                        size: 48,
-                      ),
-                      onPressed: () {
-                        context.read<HapticsCubit>().lightImpact();
-                        context.read<AudioCubit>().playPaceDown();
-                        final newPace = (currentPace ?? 360) + 10;
-                        notifier.setTargetPace(newPace);
-                      },
-                    ),
-                    Flexible(
-                      child: Text(
-                        paceStr,
-                        style: AppTextStyles.displayHero(
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        PhosphorIcons.plusCircleFill,
-                        color: colors.accent,
-                        size: 48,
-                      ),
-                      onPressed: () {
-                        context.read<HapticsCubit>().lightImpact();
-                        context.read<AudioCubit>().playPaceUp();
-                        final newPace = (currentPace ?? 360) - 10;
-                        if (newPace > 0) notifier.setTargetPace(newPace);
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                ElevatedButton(
-                  onPressed: () {
-                    if (currentPace == null) {
-                      notifier.setTargetPace(360);
-                    } else {
-                      notifier.setTargetPace(null); // Clear pace
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.surface.withValues(alpha: 0.4),
-                    foregroundColor: colors.textPrimary,
-                    elevation: 0,
-                    side: BorderSide(
-                      color: colors.border.withValues(alpha: 0.5),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(100),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  child: Text(
-                    currentPace == null
-                        ? 'Set Default (6:00/km)'
-                        : 'Clear Target Pace',
-                    style: AppTextStyles.bodyLargeBold(
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ShoeSelectorSheet extends StatelessWidget {
   const _ShoeSelectorSheet({
     required this.colors,
@@ -790,223 +645,194 @@ class _ShoeSelectorSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.75,
       ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
-          child: Container(
-            decoration: BoxDecoration(
-              color: colors.surface.withValues(alpha: isDark ? 0.85 : 0.90),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              border: Border.all(
-                color: colors.border.withValues(alpha: 0.5),
-                width: 1,
+      child: Padding(
+        padding: const EdgeInsets.only(
+          top: 16,
+          bottom: 48,
+          left: 24,
+          right: 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: colors.textSecondary.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
-            padding: const EdgeInsets.only(
-              top: 16,
-              bottom: 48,
-              left: 24,
-              right: 24,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: colors.textSecondary.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                Text(
+                  'Select Gear',
+                  style: AppTextStyles.headline(color: colors.textPrimary),
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Select Gear',
-                      style: AppTextStyles.headline(color: colors.textPrimary),
-                    ),
-                    IconButton(
-                      icon: Icon(PhosphorIcons.x, color: colors.textSecondary),
-                      onPressed: () => AppNavigator.pop(context),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                InkWell(
-                  onTap: () {
-                    context.read<RunTrackerCubit>().setSelectedShoe(null);
-                    AppNavigator.pop(context);
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 14,
-                      horizontal: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceRaised.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          PhosphorIcons.prohibit,
-                          color: colors.textSecondary,
-                        ),
-                        const SizedBox(width: 16),
-                        Text(
-                          'No Shoe',
-                          style: AppTextStyles.bodyLarge(
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                        const Spacer(),
-                        if (selectedShoeId == null)
-                          Icon(
-                            PhosphorIcons.checkCircleFill,
-                            color: colors.accent,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Divider(color: colors.border.withValues(alpha: 0.4)),
-                ),
-
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: shoes.length,
-                    itemBuilder: (ctx, i) {
-                      final shoe = shoes[i];
-                      final isSelected = shoe.clientShoeId == selectedShoeId;
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? colors.accent.withValues(alpha: 0.18)
-                              : colors.surfaceRaised.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected
-                                ? colors.accent.withValues(alpha: 0.5)
-                                : Colors.transparent,
-                          ),
-                        ),
-                        child: InkWell(
-                          onTap: () {
-                            context.read<RunTrackerCubit>().setSelectedShoe(
-                              shoe.clientShoeId,
-                            );
-                            AppNavigator.pop(context);
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14,
-                              horizontal: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                if (shoe.imageUrl != null)
-                                  ShoePhoto(
-                                    source: shoe.imageUrl,
-                                    size: 24,
-                                    color: isSelected
-                                        ? colors.accent
-                                        : colors.textSecondary,
-                                    radius: 4,
-                                  )
-                                else
-                                  Icon(
-                                    PhosphorIcons.sneaker,
-                                    color: isSelected
-                                        ? colors.accent
-                                        : colors.textSecondary,
-                                  ),
-                                const SizedBox(width: 16),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      shoe.name ?? '',
-                                      style: AppTextStyles.bodyLarge(
-                                        color: colors.textPrimary,
-                                      ),
-                                    ),
-                                    if (shoe.brand != null &&
-                                        shoe.brand!.isNotEmpty)
-                                      Text(
-                                        shoe.brand!,
-                                        style: AppTextStyles.label(
-                                          color: colors.textSecondary,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const Spacer(),
-                                if (isSelected)
-                                  Icon(
-                                    PhosphorIcons.checkCircleFill,
-                                    color: colors.accent,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.surfaceRaised,
-                    foregroundColor: colors.textPrimary,
-                    elevation: 0,
-                    side: BorderSide(
-                      color: colors.border.withValues(alpha: 0.5),
-                    ),
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  onPressed: () {
-                    AppNavigator.pop(context);
-                    AppNavigator.push(
-                      context,
-                      AppNavigator.materialPageRoute(
-                        builder: (_) => const ShoeManagementScreen(),
-                      ),
-                    );
-                  },
-                  child: Text(
-                    'Manage Gear',
-                    style: AppTextStyles.bodyLargeBold(
-                      color: colors.textPrimary,
-                    ),
-                  ),
+                IconButton(
+                  icon: Icon(PhosphorIcons.x, color: colors.textSecondary),
+                  onPressed: () => AppNavigator.pop(context),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 16),
+
+            InkWell(
+              onTap: () {
+                context.read<RunTrackerCubit>().setSelectedShoe(null);
+                AppNavigator.pop(context);
+              },
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 14,
+                  horizontal: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceRaised.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(PhosphorIcons.prohibit, color: colors.textSecondary),
+                    const SizedBox(width: 16),
+                    Text(
+                      'No Shoe',
+                      style: AppTextStyles.bodyLarge(color: colors.textPrimary),
+                    ),
+                    const Spacer(),
+                    if (selectedShoeId == null)
+                      Icon(PhosphorIcons.checkCircleFill, color: colors.accent),
+                  ],
+                ),
+              ),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Divider(color: colors.border.withValues(alpha: 0.4)),
+            ),
+
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: shoes.length,
+                itemBuilder: (ctx, i) {
+                  final shoe = shoes[i];
+                  final isSelected = shoe.clientShoeId == selectedShoeId;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? colors.accent.withValues(alpha: 0.18)
+                          : colors.surfaceRaised.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected
+                            ? colors.accent.withValues(alpha: 0.5)
+                            : Colors.transparent,
+                      ),
+                    ),
+                    child: InkWell(
+                      onTap: () {
+                        context.read<RunTrackerCubit>().setSelectedShoe(
+                          shoe.clientShoeId,
+                        );
+                        AppNavigator.pop(context);
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            if (shoe.imageUrl != null)
+                              ShoePhoto(
+                                source: shoe.imageUrl,
+                                size: 24,
+                                color: isSelected
+                                    ? colors.accent
+                                    : colors.textSecondary,
+                                radius: 4,
+                              )
+                            else
+                              Icon(
+                                PhosphorIcons.sneaker,
+                                color: isSelected
+                                    ? colors.accent
+                                    : colors.textSecondary,
+                              ),
+                            const SizedBox(width: 16),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  shoe.name ?? '',
+                                  style: AppTextStyles.bodyLarge(
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                                if (shoe.brand != null &&
+                                    shoe.brand!.isNotEmpty)
+                                  Text(
+                                    shoe.brand!,
+                                    style: AppTextStyles.label(
+                                      color: colors.textSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const Spacer(),
+                            if (isSelected)
+                              Icon(
+                                PhosphorIcons.checkCircleFill,
+                                color: colors.accent,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            const SizedBox(height: 16),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.surfaceRaised,
+                foregroundColor: colors.textPrimary,
+                elevation: 0,
+                side: BorderSide(color: colors.border.withValues(alpha: 0.5)),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+              onPressed: () {
+                AppNavigator.pop(context);
+                AppNavigator.push(
+                  context,
+                  AppNavigator.materialPageRoute(
+                    builder: (_) => const ShoeManagementScreen(),
+                  ),
+                );
+              },
+              child: Text(
+                'Manage Gear',
+                style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
+              ),
+            ),
+          ],
         ),
       ),
     );

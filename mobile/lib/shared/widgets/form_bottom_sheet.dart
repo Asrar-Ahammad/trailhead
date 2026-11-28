@@ -35,9 +35,6 @@ class FormBottomSheet extends StatelessWidget {
     backgroundColor: colors.surface,
     isScrollControlled: true,
     useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
   );
 
   @override
