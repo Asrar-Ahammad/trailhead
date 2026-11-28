@@ -152,5 +152,5 @@ flutter_launcher_icons:
 flutter_native_splash:
   color: "#121212"
   image: "assets/images/app_icon.png"
-  android: true
+  android: false # Android uses the splash vector and launch themes in res/.
   ios: true

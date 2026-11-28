@@ -112,6 +112,7 @@ class _HomeScreenState extends State<_HomeDashboard> {
     return Scaffold(
       backgroundColor: retroColors.background,
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         automaticallyImplyLeading: false,
         titleSpacing: AppSpacing.lg,
@@ -147,7 +148,7 @@ class _HomeScreenState extends State<_HomeDashboard> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.spaceGrotesk(
-                fontSize: 24,
+                fontSize: 20,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 2.2,
                 color: retroColors.textPrimary,
@@ -199,6 +200,7 @@ class _HomeScreenState extends State<_HomeDashboard> {
                         backgroundColor: Colors.transparent,
                         barrierColor: Colors.black.withValues(alpha: 0.35),
                         isScrollControlled: true,
+                        useSafeArea: true,
                       );
                     },
                     child: Container(
@@ -292,16 +294,19 @@ class _HomeScreenState extends State<_HomeDashboard> {
             left: 0,
             right: 0,
             height: 400,
-            child: AuroraBackground(
-              color1: retroColors.accent,
-              color2: retroColors.accentMuted,
+            child: TickerMode(
+              enabled: ModalRoute.isCurrentOf(context) ?? true,
+              child: AuroraBackground(
+                color1: retroColors.accent,
+                color2: retroColors.accentMuted,
+              ),
             ),
           ),
           SingleChildScrollView(
             controller: _scrollController,
             padding: EdgeInsets.only(
               left: AppSpacing.lg,
-              top: MediaQuery.of(context).padding.top + kToolbarHeight + 16.0,
+              top: MediaQuery.paddingOf(context).top + kToolbarHeight + 16.0,
               right: AppSpacing.lg,
               bottom: 240.0,
             ),

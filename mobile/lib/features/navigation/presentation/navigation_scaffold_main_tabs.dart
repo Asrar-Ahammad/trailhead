@@ -111,6 +111,8 @@ class _MainScaffoldState extends State<MainScaffold> {
         },
         child: Scaffold(
           extendBody: true,
+          // Home's input sheets handle keyboard insets on their own routes.
+          resizeToAvoidBottomInset: tab != MainTab.home,
           body: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification.metrics.axis == Axis.vertical) {

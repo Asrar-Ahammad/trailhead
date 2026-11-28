@@ -9,7 +9,7 @@ class NotificationsStreakNudgeService {
 
   static const _streakNudgeId = 1;
   static const _settings = InitializationSettings(
-    android: AndroidInitializationSettings('launcher_icon'),
+    android: AndroidInitializationSettings('ic_trailhead_notification'),
     iOS: DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../../shared/navigation/app_navigator.dart';
 import '../../../goals/domain/goals_repository_targets.dart';
 import '../../../goals/domain/goals_use_case_calculate_progress.dart';
 import '../../../goals/state_management/goals_bloc_progress.dart';
@@ -105,15 +104,7 @@ class _GoalsProgressContent extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           onTap: () {
             context.read<HapticsCubit>().lightImpact();
-            AppNavigator.bottomSheet(
-              context,
-              (_) => SetGoalsSheet(retroColors: retroColors),
-              backgroundColor: retroColors.surface,
-              isScrollControlled: true,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-            );
+            SetGoalsSheet.show(context, retroColors);
           },
           child: Padding(
             padding: const EdgeInsets.all(20),
