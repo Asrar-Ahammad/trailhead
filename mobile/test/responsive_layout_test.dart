@@ -17,6 +17,10 @@ import 'package:trailhead_mobile/features/weather/domain/weather_use_case_pacing
 import 'package:trailhead_mobile/features/history/presentation/share_activity_screen.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:trailhead_mobile/features/you/domain/you_use_case_progress_calendar.dart';
+import 'package:trailhead_mobile/features/you/presentation/widgets/progress_tab.dart';
+import 'package:trailhead_mobile/features/you/state_management/you_bloc_activity_period.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -536,6 +540,60 @@ void main() {
       );
     },
   );
+
+  testWidgets('browsing months leaves the week chart and reports in place', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    final units = DistanceUnitCubit();
+    final hapticsRepo = LayoutHapticsRepository();
+    final haptics = HapticsCubit(hapticsRepo, PlayHapticFeedback(hapticsRepo));
+    addTearDown(units.close);
+    addTearDown(haptics.close);
+    final requests = <(DateTime, DateTime)>[];
+    final now = DateTime.now();
+    final chartStart = startOfProgressWindow(now);
+    final chartPeriod = (chartStart, endOfProgressWindow(chartStart));
+    final currentMonth = startOfActivityMonth(now);
+    await tester.pumpWidget(
+      layoutHarness(
+        RepositoryProvider<CreatePeriodActivitiesBloc>.value(
+          value: (start, end) {
+            requests.add((start, end));
+            return PeriodActivitiesBloc(Stream.value(const []));
+          },
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: units),
+              BlocProvider.value(value: haptics),
+            ],
+            child: const ProgressTab(runs: []),
+          ),
+        ),
+        scale: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final chart = find.byType(BarChart);
+    final originalChart = tester.widget<BarChart>(chart);
+    final reports = tester.widget<Text>(find.text('Weekly Reports'));
+    final previous = find.byTooltip('Previous month');
+
+    for (var offset = 1; offset <= 4; offset++) {
+      await tester.ensureVisible(previous);
+      await tester.pumpAndSettle();
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      expect(requests.last, (
+        startOfActivityMonth(currentMonth, offset: -offset),
+        startOfActivityMonth(currentMonth, offset: 1 - offset),
+      ));
+      expect(tester.widget<BarChart>(chart), same(originalChart));
+      expect(tester.widget<Text>(find.text('Weekly Reports')), same(reports));
+    }
+    expect(requests.where((period) => period == chartPeriod), hasLength(1));
+    expect(requests, hasLength(6));
+  });
 
   testWidgets('target pace stays on one line and adjusts by ten seconds', (
     tester,

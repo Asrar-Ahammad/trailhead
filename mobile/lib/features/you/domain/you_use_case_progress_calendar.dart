@@ -3,6 +3,12 @@ typedef ProgressActivity = ({DateTime? date, double distanceM});
 DateTime startOfProgressWindow(DateTime date) =>
     DateTime(date.year, date.month, date.day - date.weekday + 1 - 77);
 
+DateTime endOfProgressWindow(DateTime start) =>
+    DateTime(start.year, start.month, start.day + 84);
+
+DateTime startOfActivityMonth(DateTime date, {int offset = 0}) =>
+    DateTime(date.year, date.month + offset);
+
 List<double> weeklyProgress(
   Iterable<ProgressActivity> activities,
   DateTime now,
