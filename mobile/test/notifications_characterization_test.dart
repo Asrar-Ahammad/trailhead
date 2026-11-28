@@ -24,6 +24,7 @@ void main() {
         'schedule:1',
       ]);
       expect(plugin.body, 'Go for a run');
+      expect(plugin.androidIcon, 'ic_trailhead_notification');
       expect(plugin.scheduledDate!.isAtSameMomentAs(when), isTrue);
     },
   );
@@ -44,6 +45,7 @@ class _NotificationPlugin implements FlutterLocalNotificationsPlugin {
   final calls = <String>[];
   bool failNextInitialization = false;
   String? body;
+  String? androidIcon;
   TZDateTime? scheduledDate;
 
   @override
@@ -54,6 +56,7 @@ class _NotificationPlugin implements FlutterLocalNotificationsPlugin {
     onDidReceiveBackgroundNotificationResponse,
   }) async {
     calls.add('initialize');
+    androidIcon = settings.android?.defaultIcon;
     if (failNextInitialization) {
       failNextInitialization = false;
       throw StateError('Plugin temporarily unavailable');

@@ -1,4 +1,3 @@
-import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
 import 'dart:ui';
 import 'package:trailhead_mobile/features/home/domain/home_use_case_weekly_summary.dart';
 import 'package:flutter/material.dart';
@@ -117,105 +116,115 @@ class HomeWeeklySummary extends StatelessWidget {
           ),
           const SizedBox(height: 18),
 
-          // Main Hero Number & 7-Day Rhythm Capsules
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 12,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // Big distance hero
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        displayDistance.toStringAsFixed(1),
-                        style: GoogleFonts.barlowCondensed(
-                          fontSize: 48,
-                          fontWeight: FontWeight.bold,
-                          color: colors.textPrimary,
-                          letterSpacing: 0.5,
-                          height: 1.0,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        unitStr,
-                        style: GoogleFonts.spaceGrotesk(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: colors.accent,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    summary.runCount == 0
-                        ? 'No runs logged yet this week'
-                        : '${summary.runCount} ${summary.runCount == 1 ? 'activity' : 'activities'} logged',
-                    style: AppTextStyles.bodyMedium(
-                      color: colors.textSecondary,
-                    ).copyWith(fontSize: 13),
-                  ),
-                ],
-              ),
-
-              // 7-day mini weekday dots/bars
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Wrap(
-                  runSpacing: 6,
-                  children: List.generate(7, (i) {
-                    final hasRun = summary.chartData[i] > 0;
-                    final isToday = i == todayWeekday;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: Column(
+              Expanded(
+                flex: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Container(
-                            width: 6,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              color: hasRun
-                                  ? colors.accent
-                                  : colors.textSecondary.withValues(
-                                      alpha: 0.18,
-                                    ),
-                              borderRadius: BorderRadius.circular(3),
+                          Text(
+                            displayDistance.toStringAsFixed(1),
+                            style: GoogleFonts.barlowCondensed(
+                              fontSize: 48,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textPrimary,
+                              letterSpacing: 0.5,
+                              height: 1.0,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(width: 6),
                           Text(
-                            weekdays[i],
+                            unitStr,
                             style: GoogleFonts.spaceGrotesk(
-                              fontSize: 10,
-                              fontWeight: isToday
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
-                              color: isToday
-                                  ? (hasRun
-                                        ? colors.accent
-                                        : colors.textPrimary)
-                                  : colors.textSecondary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: colors.accent,
+                              letterSpacing: 1.0,
                             ),
                           ),
                         ],
                       ),
-                    );
-                  }),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      summary.runCount == 0
+                          ? 'No runs logged yet this week'
+                          : '${summary.runCount} ${summary.runCount == 1 ? 'activity' : 'activities'} logged',
+                      style: AppTextStyles.bodyMedium(
+                        color: colors.textSecondary,
+                      ).copyWith(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              // 7-day mini weekday dots/bars
+              Flexible(
+                flex: 5,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 124),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceRaised,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: List.generate(weekdays.length, (i) {
+                      final hasRun = summary.chartData[i] > 0;
+                      final isToday = i == todayWeekday;
+                      return Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 25,
+                              decoration: BoxDecoration(
+                                color: hasRun
+                                    ? colors.accent
+                                    : colors.textSecondary.withValues(
+                                        alpha: 0.18,
+                                      ),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                weekdays[i],
+                                style: GoogleFonts.spaceGrotesk(
+                                  fontSize: 11,
+                                  fontWeight: isToday
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                                  color: hasRun && isToday
+                                      ? colors.accent
+                                      : isToday
+                                      ? colors.textPrimary
+                                      : colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
                 ),
               ),
             ],
@@ -229,28 +238,32 @@ class HomeWeeklySummary extends StatelessWidget {
               color: colors.surfaceRaised,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: AdaptiveColumns(
-              maxColumns: 3,
-              minColumnWidth: 72,
-              spacing: 8,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildSubMetric(
-                  icon: PhosphorIcons.sneakerMove,
-                  label: 'ACTIVITIES',
-                  value: summary.runCount.toString(),
-                  colors: colors,
+                Expanded(
+                  child: _buildSubMetric(
+                    context,
+                    icon: PhosphorIcons.sneakerMove,
+                    label: 'ACTIVITIES',
+                    value: summary.runCount.toString(),
+                  ),
                 ),
-                _buildSubMetric(
-                  icon: PhosphorIcons.chartLineUp,
-                  label: 'AVG / RUN',
-                  value: '${avgPerRun.toStringAsFixed(1)} $unitStr',
-                  colors: colors,
+                Expanded(
+                  child: _buildSubMetric(
+                    context,
+                    icon: PhosphorIcons.chartLineUp,
+                    label: 'AVG / RUN',
+                    value: '${avgPerRun.toStringAsFixed(1)} $unitStr',
+                  ),
                 ),
-                _buildSubMetric(
-                  icon: PhosphorIcons.calendarDots,
-                  label: 'ACTIVE DAYS',
-                  value: '$activeDaysCount / 7',
-                  colors: colors,
+                Expanded(
+                  child: _buildSubMetric(
+                    context,
+                    icon: PhosphorIcons.calendarDots,
+                    label: 'ACTIVE DAYS',
+                    value: '$activeDaysCount / 7',
+                  ),
                 ),
               ],
             ),
@@ -260,37 +273,40 @@ class HomeWeeklySummary extends StatelessWidget {
     );
   }
 
-  Widget _buildSubMetric({
+  Widget _buildSubMetric(
+    BuildContext context, {
     required IconData icon,
     required String label,
     required String value,
-    required AppColors colors,
   }) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Icon(icon, color: colors.accent, size: 14),
-            const SizedBox(width: 5),
-            Text(
+        Icon(icon, color: colors.accent, size: 14),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(9) * 1.45,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
               label,
-              textAlign: TextAlign.center,
               style: AppTextStyles.labelCaps(
                 color: colors.textSecondary,
               ).copyWith(fontSize: 9),
             ),
-          ],
+          ),
         ),
         const SizedBox(height: 4),
-        Text(
-          value,
-          style: GoogleFonts.barlowCondensed(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: colors.textPrimary,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topCenter,
+          child: Text(
+            value,
+            style: GoogleFonts.barlowCondensed(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: colors.textPrimary,
+            ),
           ),
         ),
       ],

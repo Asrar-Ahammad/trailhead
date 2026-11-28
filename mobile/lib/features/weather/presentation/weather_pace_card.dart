@@ -326,13 +326,26 @@ class WeatherPaceCard extends StatelessWidget {
                         color: isPaceApplied ? colors.success : colors.accent,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        isPaceApplied
-                            ? 'TARGET PACE APPLIED TO RUNNER'
-                            : 'SET AS ACTIVE RUN TARGET PACE',
-                        style: AppTextStyles.labelCaps(
-                          color: isPaceApplied ? colors.success : colors.accent,
-                        ).copyWith(fontSize: 11, fontWeight: FontWeight.bold),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            isPaceApplied
+                                ? 'TARGET PACE APPLIED TO RUNNER'
+                                : 'SET AS ACTIVE RUN TARGET PACE',
+                            maxLines: 1,
+                            softWrap: false,
+                            style:
+                                AppTextStyles.labelCaps(
+                                  color: isPaceApplied
+                                      ? colors.success
+                                      : colors.accent,
+                                ).copyWith(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ),
                       ),
                     ],
                   ),

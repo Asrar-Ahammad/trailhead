@@ -1,3 +1,5 @@
+import 'you_widget_records_summary.dart';
+import 'you_widget_benchmark_sheet.dart';
 import '../../../../shared/state_management/global/history_cubit_activities.dart';
 import '../../../../shared/state_management/global/stats_cubit_records.dart';
 import '../../../stats/state_management/stats_bloc_edit_record.dart';
@@ -32,11 +34,13 @@ class _RecordsTabState extends State<RecordsTab> {
     super.initState();
     _editor = context.read<CreateRecordEditor>()();
   }
+
   @override
   void dispose() {
     _editor.close();
     super.dispose();
   }
+
   static const Map<String, String> _categoryDisplayNames = {
     '100m': '100 METERS',
     '400m': '400 METERS',
@@ -52,7 +56,8 @@ class _RecordsTabState extends State<RecordsTab> {
   };
 
   String _formatCategoryName(String category) {
-    return _categoryDisplayNames[category.toLowerCase()] ?? category.toUpperCase();
+    return _categoryDisplayNames[category.toLowerCase()] ??
+        category.toUpperCase();
   }
 
   String _formatValue(String category, double value) {
@@ -107,7 +112,8 @@ class _RecordsTabState extends State<RecordsTab> {
     final retroColors = Theme.of(context).extension<AppColors>()!;
     final prsAsync = context.watch<StatsRecordsCubit>().state;
     final mode = context.watch<YouBloc>().state.mode;
-    final topInset = MediaQuery.of(context).padding.top + kToolbarHeight + kTextTabBarHeight;
+    final topInset =
+        MediaQuery.of(context).padding.top + kToolbarHeight + kTextTabBarHeight;
     final useMiles = context.watch<DistanceUnitCubit>().state;
 
     return RefreshIndicator(
@@ -117,7 +123,9 @@ class _RecordsTabState extends State<RecordsTab> {
       onRefresh: context.read<StatsRecordsCubit>().refresh,
       child: prsAsync.when(
         data: (group) {
-          final recordsList = mode == RecordsMode.bestEffort ? group.bestEffort : group.manual;
+          final recordsList = mode == RecordsMode.bestEffort
+              ? group.bestEffort
+              : group.manual;
 
           // Group records by category
           Map<String, List<PersonalRecord>> grouped = {};
@@ -165,7 +173,10 @@ class _RecordsTabState extends State<RecordsTab> {
                       final pillWidth = (constraints.maxWidth - 8) / 2;
                       final isBestEffort = mode == RecordsMode.bestEffort;
                       return Container(
-                        height: 44,
+                        height:
+                            (MediaQuery.textScalerOf(context).scale(12) * 2.8 +
+                                    10)
+                                .clamp(44.0, double.infinity),
                         decoration: BoxDecoration(
                           color: retroColors.surface,
                           borderRadius: BorderRadius.circular(100),
@@ -181,7 +192,9 @@ class _RecordsTabState extends State<RecordsTab> {
                             AnimatedAlign(
                               duration: const Duration(milliseconds: 250),
                               curve: Curves.easeInOutCubic,
-                              alignment: isBestEffort ? Alignment.centerLeft : Alignment.centerRight,
+                              alignment: isBestEffort
+                                  ? Alignment.centerLeft
+                                  : Alignment.centerRight,
                               child: Container(
                                 width: pillWidth,
                                 height: double.infinity,
@@ -198,22 +211,37 @@ class _RecordsTabState extends State<RecordsTab> {
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: () {
-                                      if (mode != 'best_effort') {
-                                        context.read<HapticsCubit>().lightImpact();
-                                        context.read<AudioCubit>().playTabBestEfforts();
-                                        context.read<YouBloc>().add(const ChangeRecordsMode(RecordsMode.bestEffort));
+                                      if (mode != RecordsMode.bestEffort) {
+                                        context
+                                            .read<HapticsCubit>()
+                                            .lightImpact();
+                                        context
+                                            .read<AudioCubit>()
+                                            .playTabBestEfforts();
+                                        context.read<YouBloc>().add(
+                                          const ChangeRecordsMode(
+                                            RecordsMode.bestEffort,
+                                          ),
+                                        );
                                       }
                                     },
                                     child: Center(
                                       child: AnimatedDefaultTextStyle(
-                                        duration: const Duration(milliseconds: 200),
+                                        duration: const Duration(
+                                          milliseconds: 200,
+                                        ),
                                         style: GoogleFonts.spaceGrotesk(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 0.8,
-                                          color: isBestEffort ? retroColors.surface : retroColors.textSecondary,
+                                          color: isBestEffort
+                                              ? retroColors.surface
+                                              : retroColors.textSecondary,
                                         ),
-                                        child: const Text('BEST EFFORTS'),
+                                        child: const Text(
+                                          'BEST EFFORTS',
+                                          textAlign: TextAlign.center,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -222,22 +250,37 @@ class _RecordsTabState extends State<RecordsTab> {
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: () {
-                                      if (mode != 'manual') {
-                                        context.read<HapticsCubit>().lightImpact();
-                                        context.read<AudioCubit>().playTabAllTime();
-                                        context.read<YouBloc>().add(const ChangeRecordsMode(RecordsMode.manual));
+                                      if (mode != RecordsMode.manual) {
+                                        context
+                                            .read<HapticsCubit>()
+                                            .lightImpact();
+                                        context
+                                            .read<AudioCubit>()
+                                            .playTabAllTime();
+                                        context.read<YouBloc>().add(
+                                          const ChangeRecordsMode(
+                                            RecordsMode.manual,
+                                          ),
+                                        );
                                       }
                                     },
                                     child: Center(
                                       child: AnimatedDefaultTextStyle(
-                                        duration: const Duration(milliseconds: 200),
+                                        duration: const Duration(
+                                          milliseconds: 200,
+                                        ),
                                         style: GoogleFonts.spaceGrotesk(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 0.8,
-                                          color: !isBestEffort ? retroColors.surface : retroColors.textSecondary,
+                                          color: !isBestEffort
+                                              ? retroColors.surface
+                                              : retroColors.textSecondary,
                                         ),
-                                        child: const Text('ALL-TIME (MANUAL)'),
+                                        child: const Text(
+                                          'ALL-TIME (MANUAL)',
+                                          textAlign: TextAlign.center,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -252,94 +295,35 @@ class _RecordsTabState extends State<RecordsTab> {
                 ),
               ),
 
-              // 2. Trophy Info & Action Strip
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 sliver: SliverToBoxAdapter(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: retroColors.surfaceRaised.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(100),
-                      border: Border.all(
-                        color: retroColors.border.withValues(alpha: 0.4),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(PhosphorIcons.trophyFill, color: retroColors.accent, size: 20),
-                            const SizedBox(width: 10),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${recordsList.length} BENCHMARKS RECORDED',
-                                  style: GoogleFonts.spaceGrotesk(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.8,
-                                    color: retroColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  mode == RecordsMode.bestEffort
-                                      ? 'Calculated automatically from GPS splits'
-                                      : 'Personal records logged manually by you',
-                                  style: AppTextStyles.label(color: retroColors.textSecondary).copyWith(fontSize: 10),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        if (mode == RecordsMode.manual)
-                          InkWell(
-                            onTap: () {
-                              context.read<HapticsCubit>().lightImpact();
-                              _showAddPRBottomSheet(context, retroColors);
-                            },
-                            borderRadius: BorderRadius.circular(100),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: retroColors.accent,
-                                borderRadius: BorderRadius.circular(100),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(PhosphorIcons.plusBold, size: 12, color: retroColors.surface),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'ADD PR',
-                                    style: GoogleFonts.spaceGrotesk(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: retroColors.surface,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                  child: RecordsSummary(
+                    count: recordsList.length,
+                    description: mode == RecordsMode.bestEffort
+                        ? 'Calculated automatically from GPS splits'
+                        : 'Personal records logged manually by you',
+                    onAdd: mode == RecordsMode.manual
+                        ? () {
+                            context.read<HapticsCubit>().lightImpact();
+                            BenchmarkSheet.show(context, retroColors);
+                          }
+                        : null,
                   ),
                 ),
               ),
-
               // 3. Records List or Empty State
               if (items.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 32,
+                      vertical: 24,
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -354,11 +338,17 @@ class _RecordsTabState extends State<RecordsTab> {
                               width: 1,
                             ),
                           ),
-                          child: Icon(PhosphorIcons.trophy, size: 36, color: retroColors.textSecondary),
+                          child: Icon(
+                            PhosphorIcons.trophy,
+                            size: 36,
+                            color: retroColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 18),
                         Text(
-                          mode == RecordsMode.bestEffort ? 'NO GPS BENCHMARKS YET' : 'NO MANUAL RECORDS LOGGED',
+                          mode == RecordsMode.bestEffort
+                              ? 'NO GPS BENCHMARKS YET'
+                              : 'NO MANUAL RECORDS LOGGED',
                           style: GoogleFonts.spaceGrotesk(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -371,7 +361,9 @@ class _RecordsTabState extends State<RecordsTab> {
                           mode == RecordsMode.bestEffort
                               ? 'Complete GPS outdoor runs to automatically compute your fastest 1K, 5K, 10K, and half marathon efforts.'
                               : 'Tap "+ ADD PR" above to manually log your all-time track meets and race results.',
-                          style: AppTextStyles.bodyMedium(color: retroColors.textSecondary),
+                          style: AppTextStyles.bodyMedium(
+                            color: retroColors.textSecondary,
+                          ),
                           textAlign: TextAlign.center,
                         ),
                         if (mode == RecordsMode.manual) ...[
@@ -379,15 +371,20 @@ class _RecordsTabState extends State<RecordsTab> {
                           ElevatedButton.icon(
                             onPressed: () {
                               context.read<HapticsCubit>().lightImpact();
-                              _showAddPRBottomSheet(context, retroColors);
+                              BenchmarkSheet.show(context, retroColors);
                             },
                             icon: const Icon(PhosphorIcons.plusBold, size: 16),
                             label: const Text('LOG FIRST RECORD'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: retroColors.accent,
                               foregroundColor: retroColors.surface,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 12,
+                              ),
                             ),
                           ),
                         ],
@@ -398,26 +395,33 @@ class _RecordsTabState extends State<RecordsTab> {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final item = items[index];
-                        if (item is String) {
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 20, bottom: 8, left: 4),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 3,
-                                  height: 12,
-                                  decoration: BoxDecoration(
-                                    color: retroColors.accent,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final item = items[index];
+                      if (item is String) {
+                        return Padding(
+                          padding: const EdgeInsets.only(
+                            top: 20,
+                            bottom: 8,
+                            left: 4,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 3,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: retroColors.accent,
+                                  borderRadius: BorderRadius.circular(2),
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
                                   _formatCategoryName(item),
                                   style: GoogleFonts.pixelifySans(
                                     fontSize: 12,
@@ -426,16 +430,15 @@ class _RecordsTabState extends State<RecordsTab> {
                                     color: retroColors.accent,
                                   ),
                                 ),
-                              ],
-                            ),
-                          );
-                        }
+                              ),
+                            ],
+                          ),
+                        );
+                      }
 
-                        final pr = item as PersonalRecord;
-                        return _buildRecordCard(pr, retroColors, useMiles);
-                      },
-                      childCount: items.length,
-                    ),
+                      final pr = item as PersonalRecord;
+                      return _buildRecordCard(pr, retroColors, useMiles);
+                    }, childCount: items.length),
                   ),
                 ),
 
@@ -447,15 +450,23 @@ class _RecordsTabState extends State<RecordsTab> {
             ],
           );
         },
-        loading: () => Center(child: CircularProgressIndicator(color: retroColors.accent)),
-        error: (err, _) => Center(child: Text('Error: $err', style: AppTextStyles.bodyMedium(color: retroColors.error))),
+        loading: () =>
+            Center(child: CircularProgressIndicator(color: retroColors.accent)),
+        error: (err, _) => Center(
+          child: Text(
+            'Error: $err',
+            style: AppTextStyles.bodyMedium(color: retroColors.error),
+          ),
+        ),
       ),
     );
   }
 
-
-
-  Widget _buildRecordCard(PersonalRecord pr, AppColors retroColors, bool useMiles) {
+  Widget _buildRecordCard(
+    PersonalRecord pr,
+    AppColors retroColors,
+    bool useMiles,
+  ) {
     final mode = context.watch<YouBloc>().state.mode;
     final formattedValue = _formatValue(pr.category, pr.value);
     final paceStr = _formatPace(pr.category, pr.value, useMiles);
@@ -498,15 +509,21 @@ class _RecordsTabState extends State<RecordsTab> {
         onTap: () {
           context.read<HapticsCubit>().lightImpact();
           if (pr.runId != null) {
-            final runs = context.read<HistoryActivitiesCubit>().state.valueOrNull ?? [];
+            final runs =
+                context.read<HistoryActivitiesCubit>().state.valueOrNull ?? [];
             try {
               final run = runs.firstWhere((r) => r.clientRunId == pr.runId);
-              AppNavigator.push(context,
-                AppNavigator.materialPageRoute(builder: (_) => RunDetailScreen(run: run)),
+              AppNavigator.push(
+                context,
+                AppNavigator.materialPageRoute(
+                  builder: (_) => RunDetailScreen(run: run),
+                ),
               );
             } catch (e) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Run not found or not synced locally.')),
+                const SnackBar(
+                  content: Text('Run not found or not synced locally.'),
+                ),
               );
             }
           }
@@ -538,11 +555,17 @@ class _RecordsTabState extends State<RecordsTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (mode == RecordsMode.bestEffort) ...[
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: rankColor.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
@@ -570,9 +593,10 @@ class _RecordsTabState extends State<RecordsTab> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           formattedValue,
@@ -586,7 +610,10 @@ class _RecordsTabState extends State<RecordsTab> {
                         if (paceStr.isNotEmpty) ...[
                           const SizedBox(width: 10),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
                               color: retroColors.surfaceRaised,
                               borderRadius: BorderRadius.circular(8),
@@ -610,23 +637,47 @@ class _RecordsTabState extends State<RecordsTab> {
               // Right Actions: Chevron or Delete
               if (mode == RecordsMode.manual)
                 IconButton(
-                  icon: Icon(PhosphorIcons.trash, color: retroColors.error.withValues(alpha: 0.8), size: 18),
+                  icon: Icon(
+                    PhosphorIcons.trash,
+                    color: retroColors.error.withValues(alpha: 0.8),
+                    size: 18,
+                  ),
                   tooltip: 'Delete Record',
                   onPressed: () async {
                     final confirm = await AppNavigator.dialog<bool>(
                       context,
                       (ctx) => AlertDialog(
                         backgroundColor: retroColors.surface,
-                        title: Text('Delete PR?', style: AppTextStyles.title(color: retroColors.textPrimary)),
-                        content: Text('Remove this manual record from your all-time PRs?', style: AppTextStyles.bodyMedium(color: retroColors.textSecondary)),
+                        title: Text(
+                          'Delete PR?',
+                          style: AppTextStyles.title(
+                            color: retroColors.textPrimary,
+                          ),
+                        ),
+                        content: Text(
+                          'Remove this manual record from your all-time PRs?',
+                          style: AppTextStyles.bodyMedium(
+                            color: retroColors.textSecondary,
+                          ),
+                        ),
                         actions: [
                           TextButton(
                             onPressed: () => AppNavigator.pop(ctx, false),
-                            child: Text('Cancel', style: AppTextStyles.bodyMediumBold(color: retroColors.textSecondary)),
+                            child: Text(
+                              'Cancel',
+                              style: AppTextStyles.bodyMediumBold(
+                                color: retroColors.textSecondary,
+                              ),
+                            ),
                           ),
                           TextButton(
                             onPressed: () => AppNavigator.pop(ctx, true),
-                            child: Text('Delete', style: AppTextStyles.bodyMediumBold(color: retroColors.error)),
+                            child: Text(
+                              'Delete',
+                              style: AppTextStyles.bodyMediumBold(
+                                color: retroColors.error,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -639,7 +690,9 @@ class _RecordsTabState extends State<RecordsTab> {
                       } catch (e) {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Failed to delete PR')),
+                            const SnackBar(
+                              content: Text('Failed to delete PR'),
+                            ),
                           );
                         }
                       }
@@ -647,215 +700,15 @@ class _RecordsTabState extends State<RecordsTab> {
                   },
                 )
               else if (pr.runId != null)
-                Icon(PhosphorIcons.caretRight, color: retroColors.textSecondary, size: 16),
+                Icon(
+                  PhosphorIcons.caretRight,
+                  color: retroColors.textSecondary,
+                  size: 16,
+                ),
             ],
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _showAddPRBottomSheet(BuildContext context, AppColors retroColors) async {
-    String selectedCategory = '5k';
-    final minutesController = TextEditingController(text: '22');
-    final secondsController = TextEditingController(text: '30');
-
-    final categories = ['1k', '1 mile', '5k', '10k', 'half', 'marathon'];
-
-    await AppNavigator.bottomSheet<void>(context, (ctx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: retroColors.surface,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                  border: Border.all(
-                    color: retroColors.border.withValues(alpha: 0.5),
-                    width: 1,
-                  ),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: retroColors.textSecondary.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'LOG MANUAL RECORD',
-                          style: GoogleFonts.spaceGrotesk(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.8,
-                            color: retroColors.textPrimary,
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(PhosphorIcons.x, color: retroColors.textSecondary, size: 20),
-                          onPressed: () => AppNavigator.pop(ctx),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'BENCHMARK DISTANCE',
-                      style: AppTextStyles.labelCaps(color: retroColors.textSecondary).copyWith(fontSize: 10),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: categories.map((cat) {
-                        final isChosen = selectedCategory == cat;
-                        return ChoiceChip(
-                          label: Text(
-                            cat.toUpperCase(),
-                            style: GoogleFonts.spaceGrotesk(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: isChosen ? retroColors.surface : retroColors.textPrimary,
-                            ),
-                          ),
-                          selected: isChosen,
-                          selectedColor: retroColors.accent,
-                          backgroundColor: retroColors.surfaceRaised,
-                          showCheckmark: false,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(
-                              color: isChosen ? retroColors.accent : retroColors.border.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          onSelected: (val) {
-                            if (val) {
-                              setModalState(() {
-                                selectedCategory = cat;
-                              });
-                            }
-                          },
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'ACHIEVED TIME',
-                      style: AppTextStyles.labelCaps(color: retroColors.textSecondary).copyWith(fontSize: 10),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: minutesController,
-                            keyboardType: TextInputType.number,
-                            style: GoogleFonts.barlowCondensed(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: retroColors.textPrimary,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: 'MINUTES',
-                              labelStyle: AppTextStyles.labelCaps(color: retroColors.textSecondary),
-                              filled: true,
-                              fillColor: retroColors.surfaceRaised,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(color: retroColors.border.withValues(alpha: 0.4)),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(color: retroColors.border.withValues(alpha: 0.4)),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: secondsController,
-                            keyboardType: TextInputType.number,
-                            style: GoogleFonts.barlowCondensed(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: retroColors.textPrimary,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: 'SECONDS',
-                              labelStyle: AppTextStyles.labelCaps(color: retroColors.textSecondary),
-                              filled: true,
-                              fillColor: retroColors.surfaceRaised,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(color: retroColors.border.withValues(alpha: 0.4)),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(color: retroColors.border.withValues(alpha: 0.4)),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    ElevatedButton(
-                      onPressed: () async {
-                        if (!_editor.state) {
-                          try {
-                            await _editor.addBenchmark(selectedCategory, minutesController.text, secondsController.text);
-                            if (ctx.mounted) {
-                              AppNavigator.pop(ctx);
-                            }
-                          } catch (e) {
-                            if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(content: Text('Failed to add PR: $e')),
-                              );
-                            }
-                          }
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: retroColors.accent,
-                        foregroundColor: retroColors.surface,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      child: Text(
-                        'SAVE BENCHMARK',
-                        style: GoogleFonts.spaceGrotesk(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-    );
-    minutesController.dispose();
-    secondsController.dispose();
   }
 }

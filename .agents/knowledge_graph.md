@@ -41,7 +41,7 @@ graph TD
 
 ## Feature map
 
-Workout, report and dashboard cards use `AdaptiveColumns` where content needs to wrap. `InsetSheetBody` provides keyboard-aware scrolling, `ShoePhoto` handles local and remote gear photos, and `AppBarBackdrop` supplies the standard blur. The Home cards, Run Tracking controls and Onboarding previews live in their feature presentation widget folders.
+Workout, report and dashboard cards use `AdaptiveColumns` where content needs to wrap. `InsetSheetBody` provides keyboard-aware scrolling, `ShoePhoto` handles local and remote gear photos, and `AppBarBackdrop` supplies the standard blur. The Home cards, Run Tracking controls and Onboarding previews live in their feature presentation widget folders. The Home distance chart adapts its header and axes to the available width. Records uses a feature-scoped summary and a keyboard-aware benchmark sheet. Benchmark controllers live for the lifetime of the modal widget. The shared sheet body keeps the scroll viewport above the keyboard for benchmark, Goals and Home weather sheets.
 
 | Feature | Main code | Responsibility / connections |
 |---|---|---|

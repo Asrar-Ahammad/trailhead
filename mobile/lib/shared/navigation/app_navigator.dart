@@ -48,6 +48,7 @@ class AppNavigator {
     Color? barrierColor,
     ShapeBorder? shape,
     bool isScrollControlled = false,
+    bool useSafeArea = false,
   }) => showModalBottomSheet<T>(
     context: context,
     builder: builder,
@@ -55,6 +56,7 @@ class AppNavigator {
     barrierColor: barrierColor,
     shape: shape,
     isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
   );
 
   static MaterialPageRoute<T> materialPageRoute<T>({

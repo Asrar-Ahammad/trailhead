@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
+import 'package:trailhead_mobile/shared/widgets/form_sheet_number_field.dart';
 
 class GoalTargetFields extends StatelessWidget {
   const GoalTargetFields({
@@ -48,20 +49,11 @@ class GoalTargetFields extends StatelessWidget {
             if (value != null) onMetricChanged(value);
           },
         ),
-        TextField(
+        FormSheetNumberField(
+          label: 'TARGET',
           controller: target,
-          style: style,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: 'Target',
-            labelStyle: AppTextStyles.label(color: colors.textSecondary),
-            filled: true,
-            fillColor: colors.surfaceRaised,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-          ),
+          colors: colors,
+          allowDecimal: true,
         ),
       ],
     );

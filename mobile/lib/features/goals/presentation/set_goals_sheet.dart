@@ -1,5 +1,5 @@
 import 'widgets/goals_widget_target_fields.dart';
-import 'package:trailhead_mobile/shared/widgets/inset_sheet_body.dart';
+import 'package:trailhead_mobile/shared/widgets/form_bottom_sheet.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,12 +7,26 @@ import '../../../shared/state_management/global/goals_cubit_targets.dart';
 import '../domain/goals_repository_targets.dart';
 import '../state_management/goals_bloc_edit_targets.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/theme/app_text_styles.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 class SetGoalsSheet extends StatelessWidget {
   final AppColors retroColors;
   const SetGoalsSheet({super.key, required this.retroColors});
+
+  static Future<void> show(BuildContext context, AppColors colors) {
+    final goals = context.read<GoalsCubit>();
+    final createEditor = context.read<CreateEditGoalsBloc>();
+    return FormBottomSheet.show<void>(
+      context,
+      colors: colors,
+      builder: (_) => BlocProvider.value(
+        value: goals,
+        child: RepositoryProvider<CreateEditGoalsBloc>.value(
+          value: createEditor,
+          child: SetGoalsSheet(retroColors: colors),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -67,6 +81,7 @@ class _SetGoalsSheetState extends State<_GoalsForm> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = widget.retroColors;
     final saving = context.select((EditGoalsBloc bloc) => bloc.state.saving);
     return BlocListener<
       EditGoalsBloc,
@@ -82,76 +97,33 @@ class _SetGoalsSheetState extends State<_GoalsForm> {
           ).showSnackBar(SnackBar(content: Text(error)));
         }
       },
-      child: InsetSheetBody(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'SET GOALS',
-                  style: AppTextStyles.title(
-                    color: widget.retroColors.textPrimary,
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => AppNavigator.pop(context),
-                  icon: Icon(
-                    PhosphorIcons.x,
-                    color: widget.retroColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'DAILY GOAL',
-              style: AppTextStyles.label(color: widget.retroColors.accent),
-            ),
-            const SizedBox(height: 8),
-            GoalTargetFields(
-              metric: _dailyMetric,
-              target: _dCtrl,
-              onMetricChanged: (value) => setState(() => _dailyMetric = value),
-              colors: widget.retroColors,
-              includeSteps: true,
-            ),
-            const SizedBox(height: 32),
-            Text(
-              'MONTHLY GOAL',
-              style: AppTextStyles.label(color: widget.retroColors.accent),
-            ),
-            const SizedBox(height: 8),
-            GoalTargetFields(
-              metric: _monthlyMetric,
-              target: _mCtrl,
-              onMetricChanged: (value) =>
-                  setState(() => _monthlyMetric = value),
-              colors: widget.retroColors,
-              includeSteps: false,
-            ),
-            const SizedBox(height: 32),
-            ElevatedButton(
-              onPressed: saving ? null : _save,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: widget.retroColors.accent,
-                foregroundColor: widget.retroColors.background,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: Text(
-                'SAVE GOALS',
-                style: AppTextStyles.labelCaps(
-                  color: widget.retroColors.background,
-                ),
-              ),
-            ),
-          ],
-        ),
+      child: FormBottomSheet(
+        colors: colors,
+        title: 'SET GOALS',
+        closeTooltip: 'Close goal editor',
+        submitLabel: 'SAVE GOALS',
+        onSubmit: saving ? null : _save,
+        children: [
+          FormSheetSectionLabel('DAILY GOAL', colors: colors),
+          const SizedBox(height: 8),
+          GoalTargetFields(
+            metric: _dailyMetric,
+            target: _dCtrl,
+            onMetricChanged: (value) => setState(() => _dailyMetric = value),
+            colors: colors,
+            includeSteps: true,
+          ),
+          const SizedBox(height: 20),
+          FormSheetSectionLabel('MONTHLY GOAL', colors: colors),
+          const SizedBox(height: 8),
+          GoalTargetFields(
+            metric: _monthlyMetric,
+            target: _mCtrl,
+            onMetricChanged: (value) => setState(() => _monthlyMetric = value),
+            colors: colors,
+            includeSteps: false,
+          ),
+        ],
       ),
     );
   }
