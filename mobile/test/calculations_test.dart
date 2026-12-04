@@ -1,7 +1,73 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_calculations.dart';
+import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_format_activity.dart';
+import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_recap_metrics.dart';
+import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_session_metrics.dart';
 
 void main() {
+  group('Stationary workout readings', () {
+    test('rejects small GPS drift and accepts an accumulated slow walk', () {
+      expect(
+        TrackingCalcs.confirmsMovement(
+          distanceM: 1.018,
+          elapsedSeconds: 11,
+          previousAccuracyM: 2,
+          accuracyM: 2,
+        ),
+        isFalse,
+      );
+      expect(
+        TrackingCalcs.confirmsMovement(
+          distanceM: 7,
+          elapsedSeconds: 11,
+          previousAccuracyM: 5,
+          accuracyM: 5,
+        ),
+        isFalse,
+      );
+      expect(
+        TrackingCalcs.confirmsMovement(
+          distanceM: 8,
+          elapsedSeconds: 24,
+          previousAccuracyM: 5,
+          accuracyM: 5,
+        ),
+        isTrue,
+      );
+      expect(
+        TrackingCalcs.confirmsMovement(
+          distanceM: 35,
+          elapsedSeconds: 1,
+          previousAccuracyM: 5,
+          accuracyM: 5,
+        ),
+        isFalse,
+      );
+    });
+
+    test('keeps time and measured steps without inventing GPS metrics', () {
+      const metrics = SessionMetrics(
+        distance: 0,
+        duration: 11,
+        steps: 18,
+        elevation: 0,
+        weight: 70,
+      );
+      expect(metrics.duration, 11);
+      expect(metrics.steps, 18);
+      expect(metrics.cadence, closeTo(98.18, 0.01));
+      expect(metrics.pace, isNull);
+      expect(metrics.stride, isNull);
+      expect(metrics.calories, isNull);
+
+      final recap = recapMetrics(distanceM: 1.018, calories: 1);
+      expect(recap, (calories: null, cadence: null, stride: null));
+      expect(RunFormatUtils.formatPace(1.018, 11, false), '-:--');
+      expect(RunFormatUtils.formatPace(19, 20, false), '-:--');
+      expect(RunFormatUtils.formatPace(20, 12, false), '10:00');
+    });
+  });
+
   group('TrackingCalcs Distance Tests', () {
     test('calculateDistance returns 0 for same point', () {
       final distance = TrackingCalcs.calculateDistance(37.7749, -122.4194, 37.7749, -122.4194);

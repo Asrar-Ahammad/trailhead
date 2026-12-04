@@ -1,5 +1,6 @@
 import '../domain/history_use_case_biometrics.dart';
 import 'widgets/history_widget_biometrics.dart';
+import 'widgets/history_primary_metric.dart';
 import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
 import 'package:trailhead_mobile/shared/widgets/shoe_photo.dart';
 import 'package:path/path.dart' as paths;
@@ -21,7 +22,9 @@ import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cu
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/features/run_tracking/application/run_format_utils.dart';
+import '../../run_tracking/domain/run_tracking_use_case_calculations.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
+import '../../run_tracking/data/models/run_point_isar.dart';
 import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/static_route_map.dart';
 import 'package:trailhead_mobile/features/history/presentation/widgets/run_splits_table.dart';
 import 'package:trailhead_mobile/features/history/presentation/widgets/run_charts_section.dart';
@@ -105,7 +108,9 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
     final useMiles = context.watch<DistanceUnitCubit>().state;
 
     final date = run.startTime != null
-        ? DateFormat('EEEE, MMM d, yyyy • h:mm a').format(run.startTime!)
+        ? DateFormat('EEEE, MMM d, yyyy • h:mm a').format(
+            run.startTime!.toLocal(),
+          )
         : 'Unknown Date';
 
     final durationMins = ((run.durationS ?? 0) / 60).floor();
@@ -118,16 +123,21 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
     );
     final unitStr = RunFormatUtils.getUnitString(useMiles);
 
-    final pacePerKm = run.avgPaceSPerKm ?? 0;
-    final paceSeconds = useMiles
-        ? (pacePerKm * 1.60934).round()
-        : pacePerKm.round();
-    final paceMins = paceSeconds ~/ 60;
-    final paceSecs = (paceSeconds % 60).toString().padLeft(2, '0');
+    final distance = run.distanceM;
+    final hasRouteDistance = distance == null ||
+        TrackingCalcs.hasMeasuredDistance(distance);
+    final pacePerKm = run.avgPaceSPerKm;
+    final hasPace = pacePerKm != null && pacePerKm.isFinite && pacePerKm > 0 &&
+        (distance == null || TrackingCalcs.canCalculatePace(distance));
+    final paceText = hasPace
+        ? RunFormatUtils.formatPaceSeconds(pacePerKm, useMiles: useMiles)
+        : '—';
 
     final rawPointsAsync = context.watch<HistoryRouteBloc>().state;
     final pointsAsync = rawPointsAsync.when<AsyncValue<List<LatLng>>>(
-      data: (points) => AsyncValue.data(HistoryRouteBloc.coordinates(points)),
+      data: (points) => AsyncValue.data(
+        hasRouteDistance ? HistoryRouteBloc.coordinates(points) : const [],
+      ),
       loading: () => const AsyncValue.loading(),
       error: (error, trace) => AsyncValue.error(error, trace),
     );
@@ -361,7 +371,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                                     useMiles: useMiles,
                                   ),
                                 ),
-                                Positioned(
+                                if (points.length > 1) Positioned(
                                   right: 12,
                                   bottom: 12,
                                   child: Material(
@@ -642,107 +652,23 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                   ),
                   child: AdaptiveColumns(
                     maxColumns: 3,
-
                     minColumnWidth: 85,
-
                     children: [
-                      // Distance
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            'DISTANCE',
-                            style: AppTextStyles.labelCaps(
-                              color: retroColors.textSecondary,
-                            ).copyWith(fontSize: 10),
-                          ),
-                          const SizedBox(height: 4),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                displayDistance,
-                                style: GoogleFonts.barlowCondensed(
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.bold,
-                                  color: retroColors.accent,
-                                  height: 1.0,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                unitStr.toUpperCase(),
-                                style: GoogleFonts.spaceGrotesk(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: retroColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                      HistoryPrimaryMetric(
+                        label: 'DISTANCE',
+                        value: displayDistance,
+                        unit: unitStr.toUpperCase(),
+                        highlighted: true,
                       ),
-
-                      // Duration
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            'DURATION',
-                            style: AppTextStyles.labelCaps(
-                              color: retroColors.textSecondary,
-                            ).copyWith(fontSize: 10),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$durationMins:$durationSecs',
-                            style: GoogleFonts.barlowCondensed(
-                              fontSize: 32,
-                              fontWeight: FontWeight.bold,
-                              color: retroColors.textPrimary,
-                              height: 1.0,
-                            ),
-                          ),
-                        ],
+                      HistoryPrimaryMetric(
+                        label: 'DURATION',
+                        value: '$durationMins:$durationSecs',
                       ),
-
-                      // Pace
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            'AVG PACE',
-                            style: AppTextStyles.labelCaps(
-                              color: retroColors.textSecondary,
-                            ).copyWith(fontSize: 10),
-                          ),
-                          const SizedBox(height: 4),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '$paceMins:$paceSecs',
-                                style: GoogleFonts.barlowCondensed(
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.bold,
-                                  color: retroColors.accent,
-                                  height: 1.0,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                useMiles ? '/MI' : '/KM',
-                                style: GoogleFonts.spaceGrotesk(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: retroColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                      HistoryPrimaryMetric(
+                        label: 'AVG PACE',
+                        value: paceText,
+                        unit: hasPace ? '/${unitStr.toUpperCase()}' : null,
+                        highlighted: true,
                       ),
                     ],
                   ),
@@ -763,7 +689,9 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
                 Builder(
                   builder: (context) {
-                    final route = rawPointsAsync.valueOrNull ?? [];
+                    final route = hasRouteDistance
+                        ? rawPointsAsync.valueOrNull ?? []
+                        : const <RunPointIsar>[];
                     final metrics = activityBiometrics(
                       storedPace: run.avgGapSPerKm,
                       storedElevation: run.elevationGainM,
@@ -782,7 +710,10 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                           )
                           .toList(),
                     );
-                    final pace = metrics.pace;
+                    final pace = distance == null ||
+                            TrackingCalcs.canCalculatePace(distance)
+                        ? metrics.pace
+                        : null;
                     final elevation = metrics.elevation;
                     return AdaptiveColumns(
                       maxColumns: 3,
@@ -812,7 +743,11 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                           retroColors,
                           PhosphorIcons.flame,
                           'Calories',
-                          _metricLabel(run.caloriesKcal, 0, 'kcal'),
+                          _metricLabel(
+                            hasRouteDistance ? run.caloriesKcal : null,
+                            0,
+                            'kcal',
+                          ),
                         ),
                         HistoryBiometricTile(
                           retroColors,
@@ -824,7 +759,11 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                           retroColors,
                           PhosphorIcons.arrowsOutLineHorizontal,
                           'Stride',
-                          _metricLabel(run.avgStrideLengthM, 2, 'm'),
+                          _metricLabel(
+                            hasRouteDistance ? run.avgStrideLengthM : null,
+                            2,
+                            'm',
+                          ),
                         ),
                         HistoryBiometricTile(
                           retroColors,
@@ -948,7 +887,9 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
                 // 10. Interactive Elevation & Pace Charts
                 rawPointsAsync.when(
-                  data: (points) => RunChartsSection(run: run, points: points),
+                  data: (points) => hasRouteDistance
+                      ? RunChartsSection(run: run, points: points)
+                      : const SizedBox.shrink(),
                   loading: () => Center(
                     child: CircularProgressIndicator(color: retroColors.accent),
                   ),

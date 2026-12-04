@@ -1,4 +1,5 @@
 import '../domain/run_tracking_use_case_recap_metrics.dart';
+import '../domain/run_tracking_use_case_calculations.dart';
 import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
 import 'dart:async';
 import '../state_management/run_tracking_bloc_post_run_summary.dart';
@@ -187,7 +188,9 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
                             child: SizedBox(
                               height: 250,
                               child: StaticRouteMap(
-                                points: widget.points,
+                                points: TrackingCalcs.hasMeasuredDistance(
+                                  widget.run.distanceM ?? 0,
+                                ) ? widget.points : const [],
                                 showKilometerMarkers: false,
                                 isMonochrome: true,
                               ),
@@ -438,7 +441,9 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
   Widget _buildStatsGrid(AppColors colors, bool useMiles) {
     final distance = widget.run.distanceM ?? 0.0;
     final duration = (widget.run.durationS ?? 0).toDouble();
-    final pace = widget.run.avgPaceSPerKm ?? 0.0;
+    final pace = TrackingCalcs.canCalculatePace(distance)
+        ? widget.run.avgPaceSPerKm
+        : null;
 
     final metrics = recapMetrics(
       distanceM: distance,
@@ -533,7 +538,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
 
   Widget _buildStatItem(
     String label,
-    double target,
+    double? target,
     int durationMs,
     String Function(double) formatter,
     AppColors colors, {
@@ -541,7 +546,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
   }) {
     return Column(
       children: [
-        if (_statsAnimationStarted)
+        if (_statsAnimationStarted && target != null)
           CountUpText(
             targetValue: target,
             duration: Duration(milliseconds: durationMs),
@@ -554,7 +559,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
           )
         else
           Text(
-            formatter(0),
+            target == null ? '—' : formatter(0),
             style: small
                 ? AppTextStyles.displayMedium(color: colors.textPrimary)
                 : AppTextStyles.displayStat(color: colors.textPrimary),

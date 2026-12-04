@@ -9,6 +9,7 @@ import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cu
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/features/run_tracking/application/run_format_utils.dart';
+import '../../../run_tracking/domain/run_tracking_use_case_calculations.dart';
 
 class RunChartsSection extends StatelessWidget {
   final RunIsar run;
@@ -20,6 +21,8 @@ class RunChartsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final useMiles = context.watch<DistanceUnitCubit>().state;
     if (points.isEmpty) return const SizedBox.shrink();
+    final distance = run.distanceM;
+    final hasPace = distance == null || TrackingCalcs.canCalculatePace(distance);
 
     final colors = Theme.of(context).extension<AppColors>()!;
 
@@ -54,102 +57,96 @@ class RunChartsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (paceData.isNotEmpty) ...[
-          RunMetricChart(
+        if (hasPace && paceData.isNotEmpty)
+          _buildMetric(
+            colors: colors,
             title: 'Pace',
             type: MetricType.pace,
             data: paceData,
-            color: Colors.blueAccent, // Use a static color or theme color
+            color: Colors.blueAccent,
             average: avgPace > 0 ? avgPace : null,
+            stats: [
+              ('Avg Pace', avgPace > 0 ? _formatPace(avgPace, useMiles) : '--'),
+              (
+                'Moving Time',
+                run.durationS != null
+                    ? RunFormatUtils.formatDuration(run.durationS!)
+                    : '--',
+              ),
+              (
+                'Avg Elapsed Pace',
+                elapsedPaceSPerKm > 0
+                    ? _formatPace(elapsedPaceSPerKm, useMiles)
+                    : '--',
+              ),
+              (
+                'Elapsed Time',
+                elapsedTimeS > 0
+                    ? RunFormatUtils.formatDuration(elapsedTimeS)
+                    : '--',
+              ),
+              (
+                'Fastest Split',
+                fastestPaceSPerKm > 0
+                    ? _formatPace(fastestPaceSPerKm, useMiles)
+                    : '--',
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Avg Pace',
-            avgPace > 0 ? _formatPace(avgPace, useMiles) : '--',
-          ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Moving Time',
-            run.durationS != null
-                ? RunFormatUtils.formatDuration(run.durationS!)
-                : '--',
-          ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Avg Elapsed Pace',
-            elapsedPaceSPerKm > 0
-                ? _formatPace(elapsedPaceSPerKm, useMiles)
-                : '--',
-          ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Elapsed Time',
-            elapsedTimeS > 0
-                ? RunFormatUtils.formatDuration(elapsedTimeS)
-                : '--',
-          ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Fastest Split',
-            fastestPaceSPerKm > 0
-                ? _formatPace(fastestPaceSPerKm, useMiles)
-                : '--',
-          ),
-          const SizedBox(height: 32),
-        ],
-
-        if (cadenceData.isNotEmpty) ...[
-          RunMetricChart(
+        if (cadenceData.isNotEmpty)
+          _buildMetric(
+            colors: colors,
             title: 'Cadence',
             type: MetricType.cadence,
             data: cadenceData,
             color: Colors.pinkAccent,
             average: avgCadence > 0 ? avgCadence : null,
+            stats: [
+              ('Avg Cadence', avgCadence > 0 ? '${avgCadence.round()} spm' : '--'),
+              ('Max Cadence', maxCadence > 0 ? '${maxCadence.round()} spm' : '--'),
+            ],
           ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Avg Cadence',
-            avgCadence > 0 ? '${avgCadence.round()} spm' : '--',
-          ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Max Cadence',
-            maxCadence > 0 ? '${maxCadence.round()} spm' : '--',
-          ),
-          const SizedBox(height: 32),
-        ],
-
-        if (elevationData.isNotEmpty) ...[
-          RunMetricChart(
+        if (elevationData.isNotEmpty)
+          _buildMetric(
+            colors: colors,
             title: 'Elevation',
             type: MetricType.elevation,
             data: elevationData,
             color: Colors.grey.shade400,
+            stats: [
+              ('Elevation Gain', '${elevationGain.round()} m'),
+              ('Max Elevation', maxElevation > -9999 ? '${maxElevation.round()} m' : '--'),
+            ],
           ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Elevation Gain',
-            '${elevationGain.round()} m',
-          ),
-          const SizedBox(height: 24),
-          _buildStatListRow(
-            colors,
-            'Max Elevation',
-            maxElevation > -9999 ? '${maxElevation.round()} m' : '--',
-          ),
-          const SizedBox(height: 32),
-        ],
       ],
     );
   }
+
+  Widget _buildMetric({
+    required AppColors colors,
+    required String title,
+    required MetricType type,
+    required List<ChartDataPoint> data,
+    required Color color,
+    required List<(String, String)> stats,
+    double? average,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      RunMetricChart(
+        title: title,
+        type: type,
+        data: data,
+        color: color,
+        average: average,
+      ),
+      for (final (label, value) in stats) ...[
+        const SizedBox(height: 24),
+        _buildStatListRow(colors, label, value),
+      ],
+      const SizedBox(height: 32),
+    ],
+  );
 
   Widget _buildStatListRow(AppColors colors, String label, String value) {
     return Wrap(

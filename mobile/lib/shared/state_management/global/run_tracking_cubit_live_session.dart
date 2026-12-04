@@ -15,6 +15,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../../features/run_tracking/application/location_service_task.dart';
+import '../../../features/run_tracking/application/run_format_utils.dart';
 import '../../../features/run_tracking/domain/route_elevation_sampler.dart';
 import '../../../features/shoes/domain/shoes_use_case_manage_gear.dart';
 import '../../../features/run_tracking/application/run_analysis_service.dart';
@@ -509,13 +510,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
           _cadenceWindowStart = now;
         }
 
-        final calories =
-            TrackingCalcs.estimateCalories(
-              weightKg: _weightKg,
-              distanceM: _distanceM,
-              durationS: _durationS,
-            )?.toInt() ??
-            0;
+        final calories = _metrics.calories?.toInt() ?? 0;
 
         emit(
           state.copyWith(
@@ -562,111 +557,85 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
 
   void _handleLocationUpdate(Position position) {
     if (state.clientRunId == null) return;
-    if (_lastRecordedAt case final last?) {
-      if (!position.timestamp.isAfter(last)) return;
+    final lastRecordedAt = _lastRecordedAt;
+    if (lastRecordedAt != null && !position.timestamp.isAfter(lastRecordedAt)) {
+      return;
     }
+
     if (state.status != 'running') {
       emit(state.copyWith(initialPosition: position));
       return;
     }
 
-    // Check accuracy — threshold relaxed to 65m to avoid dropping early/indoor fixes
-    final bool poorAccuracy = position.accuracy > 65.0;
+    final poorAccuracy = !TrackingCalcs.usableGpsAccuracy(position.accuracy);
     if (state.gpsWeak != poorAccuracy) {
       emit(state.copyWith(gpsWeak: poorAccuracy));
     }
     if (poorAccuracy) return;
 
-    double speed = position.speed;
-    double deltaDist = 0.0;
+    final anchor = _lastPosition;
+    if (anchor == null) {
+      _lastPosition = position;
+      _lastRecordedAt = position.timestamp;
+      emit(state.copyWith(initialPosition: position));
+      return;
+    }
 
-    if (_lastPosition != null) {
-      deltaDist = TrackingCalcs.calculateDistance(
-        _lastPosition!.latitude,
-        _lastPosition!.longitude,
-        position.latitude,
-        position.longitude,
+    final distance = TrackingCalcs.calculateDistance(
+      anchor.latitude,
+      anchor.longitude,
+      position.latitude,
+      position.longitude,
+    );
+    final elapsedSeconds =
+        position.timestamp.difference(anchor.timestamp).inMilliseconds / 1000;
+    if (!TrackingCalcs.confirmsMovement(
+      distanceM: distance,
+      elapsedSeconds: elapsedSeconds,
+      previousAccuracyM: anchor.accuracy,
+      accuracyM: position.accuracy,
+    )) {
+      return;
+    }
+
+    // Keep the initial fix off the saved route until travel is confirmed.
+    if (_pointSequence == 0) _recordPoint(anchor, speed: 0);
+    _distanceM += distance;
+    _lastPosition = position;
+    _lastRecordedAt = position.timestamp;
+    _recordPoint(position, speed: distance / elapsedSeconds);
+
+    final currentSplitIndex = (_distanceM / (1000 * _audioCueFrequency)).floor();
+    if (currentSplitIndex > _lastSplitIndex) {
+      final splitTimeS = _durationS - _lastSplitTimeS;
+      final splitDistanceKm = (_distanceM - _lastSplitDistanceM) / 1000;
+      _handleSplitReached(
+        currentSplitIndex * _audioCueFrequency,
+        splitTimeS,
+        (splitTimeS / splitDistanceKm).round(),
       );
-
-      final double deltaTimeS =
-          (position.timestamp
-              .difference(_lastPosition!.timestamp)
-              .inMilliseconds) /
-          1000.0;
-
-      if (TrackingCalcs.isGpsJump(
-        deltaDist,
-        deltaTimeS,
-        position.accuracy,
-        maxAccuracy: 65.0,
-      )) {
-        return;
-      }
-
-      if (deltaTimeS > 0.0 && speed <= 0.0) {
-        speed = deltaDist / deltaTimeS;
-      }
+      _lastSplitIndex = currentSplitIndex;
+      _lastSplitTimeS = _durationS;
+      _lastSplitDistanceM = _distanceM;
     }
 
-    if (state.status == 'running') {
-      // Record point if it's the first fix or has moved at least 0.5 meters
-      if (_lastPosition == null || deltaDist >= 0.5) {
-        _distanceM += deltaDist;
-        _lastPosition = position;
+    final splitDistance = _distanceM - _lastSplitDistanceM;
+    final splitDuration = _durationS - _lastSplitTimeS;
+    final currentSplitPace = TrackingCalcs.canCalculatePace(splitDistance) &&
+            splitDuration > 0
+        ? (splitDuration * 1000 / splitDistance).round()
+        : null;
 
-        _lastRecordedAt = position.timestamp;
-        _recordPoint(position, speed: speed);
+    emit(
+      state.copyWith(
+        distanceM: _distanceM,
+        initialPosition: position,
+        currentSplitPaceSPerKm: currentSplitPace,
+        caloriesKcal: _metrics.calories?.toInt() ?? 0,
+      ),
+    );
 
-        // Split tracking & audio cues
-        final double distanceKm = _distanceM / 1000.0;
-        final int currentSplitIndex = (distanceKm / _audioCueFrequency).floor();
-        if (currentSplitIndex > _lastSplitIndex) {
-          final int splitTimeS = _durationS - _lastSplitTimeS;
-          final double splitDistanceKm =
-              (_distanceM - _lastSplitDistanceM) / 1000.0;
-          final int splitPaceSPerKm = splitDistanceKm > 0
-              ? (splitTimeS / splitDistanceKm).round()
-              : 0;
-          _handleSplitReached(
-            currentSplitIndex * _audioCueFrequency,
-            splitTimeS,
-            splitPaceSPerKm,
-          );
-          _lastSplitIndex = currentSplitIndex;
-          _lastSplitTimeS = _durationS;
-          _lastSplitDistanceM = _distanceM;
-        }
-
-        int? currentSplitPace;
-        if (_distanceM > _lastSplitDistanceM && _durationS > _lastSplitTimeS) {
-          final double currentSplitDistKm =
-              (_distanceM - _lastSplitDistanceM) / 1000.0;
-          if (currentSplitDistKm > 0) {
-            currentSplitPace =
-                ((_durationS - _lastSplitTimeS) / currentSplitDistKm).round();
-          }
-        }
-
-        final calories =
-            TrackingCalcs.estimateCalories(
-              weightKg: _weightKg,
-              distanceM: _distanceM,
-              durationS: _durationS,
-            )?.toInt() ??
-            0;
-
-        emit(
-          state.copyWith(
-            distanceM: _distanceM,
-            initialPosition: position,
-            currentSplitPaceSPerKm: currentSplitPace,
-            caloriesKcal: calories,
-          ),
-        );
-
-        _updateForegroundNotification();
-      }
-    }
+    _updateForegroundNotification();
   }
 
   void _recordPoint(Position position, {required double speed}) {
@@ -766,12 +735,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     try {
       final double distanceKm = _distanceM / 1000.0;
       final String distStr = distanceKm.toStringAsFixed(2);
-      final int paceS = distanceKm > 0 ? (_durationS / distanceKm).round() : 0;
-      final int paceMin = paceS ~/ 60;
-      final int paceSec = paceS % 60;
-      final String paceStr = distanceKm > 0
-          ? '${paceMin.toString().padLeft(2, '0')}:${paceSec.toString().padLeft(2, '0')}'
-          : '-:--';
+      final paceStr = RunFormatUtils.formatPace(_distanceM, _durationS, false);
       final int hours = _durationS ~/ 3600;
       final int mins = (_durationS % 3600) ~/ 60;
       final int secs = _durationS % 60;
@@ -814,6 +778,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     if (state.status != 'paused' || _changingWorkout) return;
 
     _lastPosition = null;
+    _lastRecordedAt = DateTime.now();
     emit(state.copyWith(status: 'running'));
     if (_runTimer == null) _startTimerAndStreams();
     _updateForegroundNotification();
