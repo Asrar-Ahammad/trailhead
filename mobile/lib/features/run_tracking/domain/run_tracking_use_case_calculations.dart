@@ -1,6 +1,36 @@
 import 'dart:math';
 
 class TrackingCalcs {
+  static const minimumGpsDistanceM = 4.0;
+  static const minimumPaceDistanceM = 20.0;
+  static const maxTrackingAccuracyM = 30.0;
+
+  static bool hasMeasuredDistance(double distanceM) =>
+      distanceM.isFinite && distanceM >= minimumGpsDistanceM;
+
+  static bool canCalculatePace(double distanceM) =>
+      distanceM.isFinite && distanceM >= minimumPaceDistanceM;
+
+  static bool usableGpsAccuracy(double accuracyM) =>
+      accuracyM.isFinite && accuracyM > 0 && accuracyM <= maxTrackingAccuracyM;
+
+  /// A fix must move beyond the uncertainty of both readings. Rejected
+  /// fixes leave the previous anchor in place so slow walks can accumulate.
+  static bool confirmsMovement({
+    required double distanceM,
+    required double elapsedSeconds,
+    required double previousAccuracyM,
+    required double accuracyM,
+  }) =>
+      hasMeasuredDistance(distanceM) &&
+      elapsedSeconds > 0 &&
+      usableGpsAccuracy(previousAccuracyM) &&
+      usableGpsAccuracy(accuracyM) &&
+      distanceM >= sqrt(
+        previousAccuracyM * previousAccuracyM + accuracyM * accuracyM,
+      ) &&
+      !isGpsJump(distanceM, elapsedSeconds, accuracyM);
+
   /// Computes the distance between two points in meters using the Haversine formula.
   static double calculateDistance(
     double lat1,
@@ -37,33 +67,22 @@ class TrackingCalcs {
   }
 
   /// Estimates energy expenditure (calories in Kcal) using MET tables.
-  /// Returns null if weightKg is null or durationS <= 0.
+  /// Returns null without weight, duration, or measured travel.
   static double? estimateCalories({
     required double? weightKg,
     required double distanceM,
     required int durationS,
   }) {
-    if (weightKg == null || durationS <= 0) return null;
-    double met;
-    if (distanceM > 0) {
-      final avgSpeed = distanceM / durationS; // m/s
-      if (avgSpeed < 1.38) {
-        // Walk < 5 km/h
-        met = 3.5;
-      } else if (avgSpeed < 2.22) {
-        // Jog < 8 km/h
-        met = 7.0;
-      } else if (avgSpeed < 3.33) {
-        // Run < 12 km/h
-        met = 10.0;
-      } else {
-        // Fast run
-        met = 12.5;
-      }
-    } else {
-      // No GPS distance yet — assume light jogging so calories appear immediately
-      met = 7.0;
+    if (weightKg == null || !weightKg.isFinite || weightKg <= 0 ||
+        durationS <= 0 || !hasMeasuredDistance(distanceM)) {
+      return null;
     }
+    final met = switch (distanceM / durationS) {
+      < 1.38 => 3.5, // Walk
+      < 2.22 => 7.0, // Jog
+      < 3.33 => 10.0, // Run
+      _ => 12.5, // Fast run
+    };
     return met * weightKg * (durationS / 3600.0);
   }
 }

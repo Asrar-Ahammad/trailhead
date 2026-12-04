@@ -15,10 +15,14 @@ class SessionMetrics {
   final double elevation;
   final double? weight;
 
-  double? get stride => steps > 0 ? distance / steps : null;
+  double? get stride => steps > 0 && TrackingCalcs.hasMeasuredDistance(distance)
+      ? distance / steps
+      : null;
   double? get cadence =>
-      steps > 0 ? (duration > 0 ? steps * 60 / duration : 0) : null;
-  double? get pace => distance > 0 ? duration / (distance / 1000) : null;
+      steps > 0 && duration > 0 ? steps * 60 / duration : null;
+  double? get pace => duration > 0 && TrackingCalcs.canCalculatePace(distance)
+      ? duration / (distance / 1000)
+      : null;
   double? get calories => TrackingCalcs.estimateCalories(
     weightKg: weight,
     distanceM: distance,

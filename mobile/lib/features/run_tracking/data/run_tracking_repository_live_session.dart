@@ -108,10 +108,10 @@ class LiveSessionRepository {
       ..durationS = metrics.duration
       ..stepCount = metrics.steps
       ..elevationGainM = metrics.elevation
-      ..caloriesKcal = metrics.calories;
-    if (metrics.stride case final stride?) run.avgStrideLengthM = stride;
-    if (metrics.cadence case final cadence?) run.avgCadenceSpm = cadence;
-    if (metrics.pace case final pace?) run.avgPaceSPerKm = pace;
+      ..caloriesKcal = metrics.calories
+      ..avgStrideLengthM = metrics.stride
+      ..avgCadenceSpm = metrics.cadence
+      ..avgPaceSPerKm = metrics.pace;
   }
 
   Future<RunIsar?> _edit(String? id, void Function(RunIsar) apply) {

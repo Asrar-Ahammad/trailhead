@@ -2,13 +2,72 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:trailhead_mobile/features/history/domain/flyover_timeline_model.dart';
 import 'package:trailhead_mobile/features/history/state_management/history_bloc_flyover_playback.dart';
 import 'package:trailhead_mobile/features/history/presentation/widgets/flyover_scrubber_controls.dart';
+import 'package:trailhead_mobile/features/history/presentation/widgets/flyover_telemetry_hud.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isar.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 
 void main() {
+  testWidgets('Flyover metrics fit one row or a grid as space changes', (
+    tester,
+  ) async {
+    const sample = FlyoverSample(
+      point: LatLng(0, 0),
+      bearing: 0,
+      distanceM: 3230,
+      elapsedS: 36062,
+      paceSPerKm: 956,
+      elevationM: -30,
+      speedMPerS: 1,
+      progress: 1,
+    );
+
+    Future<void> showHud({required double width, required double textScale}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark().copyWith(
+              extensions: const [AppColors.dark],
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: width,
+                  child: MediaQuery(
+                    data: MediaQueryData(
+                      textScaler: TextScaler.linear(textScale),
+                    ),
+                    child: const FlyoverTelemetryHUD(
+                      sample: sample,
+                      useMiles: false,
+                      isVisible: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    double labelTop(String label) => tester.getTopLeft(find.text(label)).dy;
+
+    await showHud(width: 368, textScale: 1);
+    expect(labelTop('ELEVATION'), closeTo(labelTop('DISTANCE'), 0.1));
+    expect(tester.takeException(), isNull);
+
+    await showHud(width: 288, textScale: 2);
+    expect(labelTop('TIME'), greaterThan(labelTop('DISTANCE')));
+    expect(labelTop('ELEVATION'), closeTo(labelTop('TIME'), 0.1));
+    expect(find.text('3.23 KM'), findsOneWidget);
+    expect(find.text('15:56 /KM'), findsOneWidget);
+    expect(find.text('10:01:02'), findsOneWidget);
+    expect(find.text('-30 M'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('FlyoverTimeline Tests', () {
     test('Constructs timeline correctly from RunPointIsar list', () {
       final now = DateTime(2026, 9, 4, 10, 0, 0);
