@@ -87,6 +87,7 @@ class _RunMetricChartState extends State<RunMetricChart> {
 
     final double minX = cleanData.first.x;
     final double maxX = cleanData.last.x;
+    final xPadding = max((maxX - minX) * 0.04, 0.02);
     
     final List<FlSpot> spots = cleanData.map((p) {
       return FlSpot(p.x, widget.type == MetricType.pace ? -p.y : p.y);
@@ -122,7 +123,7 @@ class _RunMetricChartState extends State<RunMetricChart> {
         // Chart
         Container(
           height: 200,
-          padding: const EdgeInsets.only(right: 16, top: 16, bottom: 8, left: 0),
+          padding: const EdgeInsets.fromLTRB(8, 16, 16, 12),
           decoration: BoxDecoration(
             color: colors.surfaceRaised,
             borderRadius: BorderRadius.circular(12),
@@ -154,6 +155,7 @@ class _RunMetricChartState extends State<RunMetricChart> {
                 },
                 touchTooltipData: LineTouchTooltipData(
                   showOnTopOfTheChartBoxArea: true,
+                  fitInsideHorizontally: true,
                   tooltipMargin: 8,
                   getTooltipColor: (touchedSpot) => widget.color.withOpacity(0.8),
                   getTooltipItems: (touchedSpots) {
@@ -177,8 +179,8 @@ class _RunMetricChartState extends State<RunMetricChart> {
                   },
                 ),
               ),
-              minX: minX,
-              maxX: maxX,
+              minX: max(0, minX - xPadding),
+              maxX: maxX + xPadding,
               minY: minY,
               maxY: maxY,
               gridData: FlGridData(
@@ -201,6 +203,8 @@ class _RunMetricChartState extends State<RunMetricChart> {
                   sideTitles: SideTitles(
                     showTitles: true,
                     reservedSize: 48,
+                    minIncluded: false,
+                    maxIncluded: false,
                     getTitlesWidget: (value, meta) {
                       if (value == meta.max || value == meta.min) return const SizedBox.shrink();
                       
@@ -227,7 +231,9 @@ class _RunMetricChartState extends State<RunMetricChart> {
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 24,
+                    reservedSize: 28,
+                    minIncluded: false,
+                    maxIncluded: false,
                     interval: max((maxX - minX) / 4, 0.5),
                     getTitlesWidget: (value, meta) {
                       if (value == meta.max || value == meta.min || value == 0) return const SizedBox.shrink();

@@ -6,7 +6,8 @@ import 'dart:math';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'haptics_cubit_feedback.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:pedometer/pedometer.dart';
@@ -14,7 +15,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../../features/run_tracking/application/location_service_task.dart';
-import '../../../features/run_tracking/application/background_step_service.dart';
+import '../../../features/run_tracking/domain/route_elevation_sampler.dart';
 import '../../../features/shoes/domain/shoes_use_case_manage_gear.dart';
 import '../../../features/run_tracking/application/run_analysis_service.dart';
 import '../../../features/run_tracking/data/models/run_isar.dart';
@@ -26,7 +27,7 @@ import '../../../features/run_tracking/state_management/run_tracking_state_live_
 
 export '../../../features/run_tracking/state_management/run_tracking_state_live_session.dart';
 
-class RunTrackerCubit extends Cubit<RunTrackerState> {
+class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver {
   final FlutterTts _flutterTts = FlutterTts();
   final LiveSessionRepository _sessions;
   final SharedPreferences _preferences;
@@ -38,25 +39,24 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
   // Live tracking resources
   Timer? _runTimer;
   StreamSubscription<Position>? _locationSubscription;
-  StreamSubscription<StepCount>? _stepSubscription;
+  StreamSubscription<int>? _stepSubscription;
 
   Position? _lastPosition;
   int _pointSequence = 0;
   double _distanceM = 0.0;
   int _durationS = 0;
   int _currentSteps = 0;
-  int _stepCountOffset = -1;
-  int _lastRawPedometerValue = -1;
-  int _lastStepEventValueForDaily = -1;
-  int _uncommittedDailySteps = 0;
+  Future<void> _pointWrites = Future.value();
+  DateTime? _lastRecordedAt;
+  bool _changingWorkout = false;
+  late final Future<void> _recovery;
+  bool _checkingSteps = false;
 
   int _currentCadence = 0;
   int _cadenceWindowSteps = 0;
   DateTime? _cadenceWindowStart;
 
-  final List<double> _altitudeBuffer = [];
-  double _elevationGainM = 0.0;
-  double? _lastSmoothedAltitude;
+  var _elevation = RouteElevationSampler();
 
   double? _weightKg;
   double _audioCueFrequency = 1.0;
@@ -78,9 +78,11 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
        _analysisService = analysisService,
        _haptics = haptics,
        super(RunTrackerState(status: 'idle', permissionsChecked: true)) {
-    _initForegroundTask();
+    WidgetsBinding.instance.addObserver(this);
     _checkPermissionsSilently();
-    _recoverOrphanedRuns();
+    _recovery = _recoverOrphanedRuns();
+    unawaited(_ensureStepStream());
+    unawaited(_syncBackgroundService());
     _initTts();
     _initDefaultShoe();
   }
@@ -109,27 +111,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
     _flutterTts.setSpeechRate(0.5);
     _flutterTts.setVolume(1.0);
     _flutterTts.setPitch(1.0);
-  }
-
-  void _initForegroundTask() {
-    FlutterForegroundTask.init(
-      androidNotificationOptions: AndroidNotificationOptions(
-        channelId: 'trailhead_tracking_live',
-        channelName: 'Activity Tracking',
-        channelDescription: 'Shows live stats during activity tracking.',
-        channelImportance: NotificationChannelImportance.HIGH,
-        priority: NotificationPriority.HIGH,
-      ),
-      iosNotificationOptions: const IOSNotificationOptions(
-        showNotification: true,
-        playSound: false,
-      ),
-      foregroundTaskOptions: ForegroundTaskOptions(
-        eventAction: ForegroundTaskEventAction.nothing(),
-        autoRunOnBoot: false,
-        allowWakeLock: true,
-      ),
-    );
   }
 
   void _handleSplitReached(
@@ -199,7 +180,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
       final last = await Geolocator.getLastKnownPosition();
       if (last != null && !isClosed) {
         emit(state.copyWith(initialPosition: last));
-        _lastPosition = last;
         Geolocator.getCurrentPosition(
               locationSettings: const LocationSettings(
                 accuracy: LocationAccuracy.high,
@@ -209,7 +189,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
             .then((p) {
               if (!isClosed) {
                 emit(state.copyWith(initialPosition: p));
-                _lastPosition = p;
               }
             })
             .catchError((e) {
@@ -227,7 +206,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
         );
         if (!isClosed) {
           emit(state.copyWith(initialPosition: lowFix));
-          _lastPosition = lowFix;
         }
       } catch (e) {
         debugPrint('[GPS] Low-accuracy fix failed: $e');
@@ -240,7 +218,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
           );
           if (!isClosed) {
             emit(state.copyWith(initialPosition: fallback));
-            _lastPosition = fallback;
           }
         } catch (_) {}
       }
@@ -255,7 +232,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
             .then((p) {
               if (!isClosed) {
                 emit(state.copyWith(initialPosition: p));
-                _lastPosition = p;
               }
             })
             .catchError((e) {
@@ -292,11 +268,9 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
               )
               .then((p) {
                 emit(state.copyWith(initialPosition: p));
-                _lastPosition = p;
               })
               .catchError((_) {});
         } else {
-          _lastPosition = pos;
         }
       } catch (_) {}
     }
@@ -325,7 +299,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
               )
               .then((p) {
                 emit(state.copyWith(initialPosition: p));
-                _lastPosition = p;
               })
               .catchError((_) {});
         }
@@ -343,7 +316,12 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
       final activeRun = orphanedRuns.last;
       _durationS = activeRun.durationS ?? 0;
       _distanceM = activeRun.distanceM ?? 0.0;
-      _elevationGainM = activeRun.elevationGainM ?? 0.0;
+      _elevation.gain = activeRun.elevationGainM ?? 0.0;
+      if (activeRun.clientRunId case final id?) {
+        _pointSequence = await _sessions.lastSequence(id);
+        _lastRecordedAt = await _sessions.lastPointTime(id);
+      }
+      _weightKg = _preferences.getDouble('user_weight_kg');
       _currentSteps = activeRun.stepCount ?? 0;
 
       emit(
@@ -353,12 +331,15 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
           distanceM: _distanceM,
           durationS: _durationS,
           stepCount: _currentSteps,
+          activityType: activeRun.activityType ?? 'run',
+          selectedShoeId: activeRun.clientShoeId,
         ),
       );
 
       if (activeRun.status == 'running') {
         _startTimerAndStreams();
       }
+      unawaited(_syncBackgroundService());
 
       if (orphanedRuns.length > 1) {
         await _sessions.finalizeOrphans(
@@ -377,6 +358,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
         distanceM: state.distanceM,
         durationS: state.durationS,
         stepCount: state.stepCount,
+        stepsAvailable: state.stepsAvailable,
         gpsWeak: state.gpsWeak,
         permissionsGranted: state.permissionsGranted,
         permissionsChecked: state.permissionsChecked,
@@ -390,7 +372,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
 
   void updateInitialPosition(Position pos) {
     emit(state.copyWith(initialPosition: pos));
-    _lastPosition = pos;
   }
 
   void setActivityType(String type) {
@@ -416,8 +397,17 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
   }
 
   Future<void> startRun() async {
-    if (state.status != 'idle') return;
+    if (_changingWorkout || state.status != 'idle') return;
+    _changingWorkout = true;
+    try {
+      await _recovery;
+      if (state.status == 'idle') await _startNewRun();
+    } finally {
+      _changingWorkout = false;
+    }
+  }
 
+  Future<void> _startNewRun() async {
     try {
       final notifStatus = await Permission.notification.status;
       if (!notifStatus.isGranted) {
@@ -426,7 +416,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
     } catch (_) {}
 
     final prefs = _preferences;
-    await prefs.setBool('run_active', true);
+    await _ensureStepStream(requestPermission: true);
     _audioCueFrequency = prefs.getDouble('audio_cue_frequency') ?? 1.0;
     _weightKg = prefs.getDouble('user_weight_kg');
 
@@ -437,22 +427,31 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
 
     _durationS = 0;
     _distanceM = 0.0;
-    _elevationGainM = 0.0;
+    _elevation = RouteElevationSampler();
     _currentCadence = 0;
     _currentSteps = 0;
-    _stepCountOffset = -1;
-    _lastRawPedometerValue = -1;
-    _lastStepEventValueForDaily = -1;
-    _uncommittedDailySteps = 0;
     _pointSequence = 0;
     _lastSplitIndex = 0;
     _lastSplitTimeS = 0;
     _lastSplitDistanceM = 0.0;
-    _altitudeBuffer.clear();
-    _lastSmoothedAltitude = null;
-    _lastPosition = state.initialPosition;
+    _lastPosition = null;
+    _lastRecordedAt = now;
 
-    // Update state IMMEDIATELY so UI responds instantly with 00:00 and active status
+    final newRun = RunIsar()
+      ..clientRunId = clientRunId
+      ..startTime = now
+      ..status = 'running'
+      ..activityType = activityType
+      ..clientShoeId = selectedShoeId
+      ..distanceM = 0.0
+      ..durationS = 0;
+    try {
+      await _sessions.save(newRun);
+    } catch (error) {
+      debugPrint('[START_RUN] Isar write error: $error');
+      return;
+    }
+
     emit(
       RunTrackerState(
         status: 'running',
@@ -460,6 +459,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
         distanceM: 0.0,
         durationS: 0,
         stepCount: 0,
+        stepsAvailable: state.stepsAvailable,
         permissionsGranted: state.permissionsGranted,
         initialPosition: state.initialPosition,
         targetPaceSPerKm: state.targetPaceSPerKm,
@@ -468,42 +468,8 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
       ),
     );
 
-    // Save initial RunIsar in database
-    try {
-      final newRun = RunIsar()
-        ..clientRunId = clientRunId
-        ..startTime = now
-        ..status = 'running'
-        ..activityType = activityType
-        ..clientShoeId = selectedShoeId
-        ..distanceM = 0.0
-        ..durationS = 0;
-
-      await _sessions.save(newRun);
-    } catch (e) {
-      debugPrint('[START_RUN] Isar write error: $e');
-    }
-
-    // Seed initial position point if known so polyline/route starts immediately
-    if (state.initialPosition != null) {
-      await _recordPoint(state.initialPosition!);
-    } else {
-      // Eagerly try to get fix to seed route point #1
-      try {
-        final fix = await Geolocator.getLastKnownPosition();
-        if (fix != null) {
-          emit(state.copyWith(initialPosition: fix));
-          _lastPosition = fix;
-          await _recordPoint(fix);
-        }
-      } catch (_) {}
-    }
-
-    // Start Timer, Location Stream, and Pedometer Stream
     _startTimerAndStreams();
-
-    // Start background foreground service for notification & wake-lock
-    _startForegroundServiceSafely(clientRunId);
+    unawaited(_syncBackgroundService());
 
     // Fetch weather in background
     Future.microtask(() async {
@@ -592,40 +558,17 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
           },
         );
 
-    // Start Pedometer stream
-    _stepSubscription?.cancel();
-    _stepSubscription = Pedometer.stepCountStream.listen(
-      _handleStepUpdate,
-      onError: (_) {},
-    );
   }
 
-  Future<void> _startForegroundServiceSafely(String clientRunId) async {
-    try {
-      if (await FlutterForegroundTask.isRunningService) {
-        await FlutterForegroundTask.stopService();
-        for (var i = 0; i < 10; i++) {
-          if (!await FlutterForegroundTask.isRunningService) break;
-          await Future.delayed(const Duration(milliseconds: 100));
-        }
-      }
-
-      _initForegroundTask();
-
-      await FlutterForegroundTask.startService(
-        serviceTypes: [ForegroundServiceTypes.location],
-        notificationTitle: 'Run in Progress',
-        notificationText: '0.00 km • -:-- /km • 00:00',
-        callback: startCallback,
-      );
-    } catch (e) {
-      debugPrint('[FOREGROUND_SERVICE] Error starting service: $e');
+  void _handleLocationUpdate(Position position) {
+    if (state.clientRunId == null) return;
+    if (_lastRecordedAt case final last?) {
+      if (!position.timestamp.isAfter(last)) return;
     }
-  }
-
-  void _handleLocationUpdate(Position position) async {
-    final clientRunId = state.clientRunId;
-    if (clientRunId == null) return;
+    if (state.status != 'running') {
+      emit(state.copyWith(initialPosition: position));
+      return;
+    }
 
     // Check accuracy — threshold relaxed to 65m to avoid dropping early/indoor fixes
     final bool poorAccuracy = position.accuracy > 65.0;
@@ -657,7 +600,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
         position.accuracy,
         maxAccuracy: 65.0,
       )) {
-        _lastPosition = position;
         return;
       }
 
@@ -672,23 +614,8 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
         _distanceM += deltaDist;
         _lastPosition = position;
 
-        // Altitude smoothing
-        _altitudeBuffer.add(position.altitude);
-        if (_altitudeBuffer.length > 3) {
-          _altitudeBuffer.removeAt(0);
-        }
-        if (_altitudeBuffer.length == 3) {
-          final double smoothed = _altitudeBuffer.reduce((a, b) => a + b) / 3.0;
-          if (_lastSmoothedAltitude != null) {
-            final double deltaAlt = smoothed - _lastSmoothedAltitude!;
-            if (deltaAlt > 0) {
-              _elevationGainM += deltaAlt;
-            }
-          }
-          _lastSmoothedAltitude = smoothed;
-        }
-
-        await _recordPoint(position, speed: speed);
+        _lastRecordedAt = position.timestamp;
+        _recordPoint(position, speed: speed);
 
         // Split tracking & audio cues
         final double distanceKm = _distanceM / 1000.0;
@@ -739,72 +666,81 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
 
         _updateForegroundNotification();
       }
-    } else {
-      _lastPosition = position;
-      emit(state.copyWith(initialPosition: position));
     }
   }
 
-  Future<void> _recordPoint(Position position, {double? speed}) async {
-    final clientRunId = state.clientRunId;
-    if (clientRunId == null) return;
+  void _recordPoint(Position position, {required double speed}) {
+    final point = RunPointIsar()
+      ..clientRunId = state.clientRunId
+      ..lat = position.latitude
+      ..lng = position.longitude
+      ..elevation = _elevation.sample(_distanceM, position.altitude)
+      ..timestamp = position.timestamp
+      ..accuracy = position.accuracy
+      ..speed = speed
+      ..cadence = _currentCadence
+      ..sequence = ++_pointSequence;
+    _pointWrites = _pointWrites.then((_) async {
+      try {
+        await _sessions.addPoint(point);
+      } catch (error) {
+        debugPrint('[RECORD_POINT] $error');
+      }
+    });
+  }
+
+  Future<void> _ensureStepStream({bool requestPermission = false}) async {
+    if (_stepSubscription != null || _checkingSteps || isClosed) return;
+    _checkingSteps = true;
     try {
-      _pointSequence++;
-      final point = RunPointIsar()
-        ..clientRunId = clientRunId
-        ..lat = position.latitude
-        ..lng = position.longitude
-        ..elevation = position.altitude
-        ..timestamp = position.timestamp
-        ..accuracy = position.accuracy
-        ..speed = speed ?? position.speed
-        ..cadence = _currentCadence
-        ..isPaused = state.status == 'paused'
-        ..sequence = _pointSequence;
-
-      await _sessions.addPoint(point);
-    } catch (e) {
-      debugPrint('[RECORD_POINT] Error: $e');
-    }
-  }
-
-  void _handleStepUpdate(StepCount event) {
-    _lastRawPedometerValue = event.steps;
-
-    if (_lastStepEventValueForDaily == -1) {
-      _lastStepEventValueForDaily = event.steps;
-    }
-    final delta = max(0, event.steps - _lastStepEventValueForDaily);
-    _lastStepEventValueForDaily = event.steps;
-    _uncommittedDailySteps += delta;
-
-    if (_uncommittedDailySteps >= 50) {
-      _persistDailySteps(
-        deltaSteps: _uncommittedDailySteps,
-        rawPedometerValue: event.steps,
+      if (Platform.isAndroid) {
+        final permission = requestPermission
+            ? await Permission.activityRecognition.request()
+            : await Permission.activityRecognition.status;
+        if (isClosed) return;
+        if (!permission.isGranted) {
+          emit(state.copyWith(stepsAvailable: false));
+          return;
+        }
+      }
+      int? previous;
+      final deltas = Platform.isAndroid
+          ? const EventChannel('trailhead/steps').receiveBroadcastStream().cast<int>()
+          : Pedometer.stepCountStream.map((event) {
+              final last = previous;
+              previous = event.steps;
+              return last == null ? 0 : max(0, event.steps - last);
+            });
+      _stepSubscription = deltas.listen(
+        _handleStepDelta,
+        onError: (Object error) {
+          debugPrint('[PEDOMETER] $error');
+          unawaited(_stepSubscription?.cancel());
+          _stepSubscription = null;
+          if (!isClosed) emit(state.copyWith(stepsAvailable: false));
+        },
       );
-      _uncommittedDailySteps = 0;
+      emit(state.copyWith(stepsAvailable: true));
+    } finally {
+      _checkingSteps = false;
     }
-
-    if (state.status != 'running') return;
-
-    if (_stepCountOffset == -1) {
-      _stepCountOffset = event.steps;
-    }
-
-    _currentSteps = max(0, event.steps - _stepCountOffset);
-    emit(state.copyWith(stepCount: _currentSteps));
   }
 
-  Future<void> _persistDailySteps({
-    required int deltaSteps,
-    required int rawPedometerValue,
-  }) async {
+  void _handleStepDelta(int delta) {
+    if (delta == 0 || isClosed) return;
+    if (state.status == 'running') {
+      _currentSteps += delta;
+      emit(state.copyWith(stepCount: _currentSteps));
+    } else if (state.status == 'idle') {
+      unawaited(_persistDailySteps(delta));
+    }
+  }
+
+  Future<void> _persistDailySteps(int deltaSteps) async {
     try {
       await _sessions.addDailySteps(
         DateTime.now(),
         deltaSteps,
-        rawPedometerValue,
       );
     } catch (_) {}
   }
@@ -813,7 +749,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
     distance: _distanceM,
     duration: _durationS,
     steps: _currentSteps,
-    elevation: _elevationGainM,
+    elevation: _elevation.gain,
     weight: _weightKg,
   );
 
@@ -826,6 +762,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
   }
 
   void _updateForegroundNotification() {
+    if (_backgroundMode != 'workout') return;
     try {
       final double distanceKm = _distanceM / 1000.0;
       final String distStr = distanceKm.toStringAsFixed(2);
@@ -842,17 +779,18 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
           ? '$hours:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}'
           : '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
 
+      final activity = state.activityType == 'walk' ? 'Walk' : 'Run';
       FlutterForegroundTask.updateService(
         notificationTitle: state.status == 'paused'
-            ? 'Run Paused'
-            : 'Run in Progress',
+            ? '$activity paused'
+            : '$activity in progress',
         notificationText: '$distStr km • $paceStr /km • $durationStr',
       );
     } catch (_) {}
   }
 
   Future<void> pauseRun() async {
-    if (state.status != 'running') return;
+    if (state.status != 'running' || _changingWorkout) return;
 
     emit(state.copyWith(status: 'paused'));
     _updateForegroundNotification();
@@ -873,9 +811,11 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
   }
 
   Future<void> resumeRun() async {
-    if (state.status != 'paused') return;
+    if (state.status != 'paused' || _changingWorkout) return;
 
+    _lastPosition = null;
     emit(state.copyWith(status: 'running'));
+    if (_runTimer == null) _startTimerAndStreams();
     _updateForegroundNotification();
 
     final clientRunId = state.clientRunId;
@@ -892,37 +832,36 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
     debugPrint(
       '[STOP_RUN] Called. state.status=${state.status}, clientRunId=${state.clientRunId}',
     );
-    if (state.status != 'running' && state.status != 'paused') {
+    if (_changingWorkout ||
+        (state.status != 'running' && state.status != 'paused')) {
       debugPrint(
         '[STOP_RUN] EARLY RETURN - status is ${state.status}, not running or paused',
       );
       return null;
     }
 
-    _runTimer?.cancel();
-    _locationSubscription?.cancel();
-    _stepSubscription?.cancel();
-
+    _changingWorkout = true;
+    RunIsar? activeRun;
     try {
-      if (await FlutterForegroundTask.isRunningService) {
-        await FlutterForegroundTask.stopService();
-      }
-    } catch (e) {
-      debugPrint('[STOP_RUN] Error stopping foreground service: $e');
+      await _stopRecording();
+      activeRun = await _sessions.complete(
+        state.clientRunId,
+        _metrics,
+        DateTime.now(),
+        state.selectedShoeId,
+      );
+    } catch (_) {
+      if (state.status == 'running') _startTimerAndStreams();
+      rethrow;
+    } finally {
+      _changingWorkout = false;
     }
-
-    _clearRunFlagAndRestartStepCounter();
-
-    final activeRun = await _sessions.complete(
-      state.clientRunId,
-      _metrics,
-      DateTime.now(),
-      state.selectedShoeId,
-    );
 
     emit(
       RunTrackerState(
         status: 'idle',
+        activityType: state.activityType,
+        stepsAvailable: state.stepsAvailable,
         permissionsGranted: state.permissionsGranted,
         initialPosition: state.initialPosition,
         targetPaceSPerKm: state.targetPaceSPerKm,
@@ -930,14 +869,16 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
       ),
     );
 
+    unawaited(_syncBackgroundService());
     _initDefaultShoe();
 
-    if (activeRun != null) {
+    final completedRun = activeRun;
+    if (completedRun != null) {
       Future.microtask(() async {
         try {
           final analysisService = _analysisService;
           await analysisService.refreshPerformanceSummary();
-          await analysisService.generateAnalysisForRun(activeRun);
+          await analysisService.generateAnalysisForRun(completedRun);
         } catch (e) {
           debugPrint('[STOP_RUN] AI Analysis background error: $e');
         }
@@ -950,17 +891,25 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
   }
 
   Future<void> discardRun() async {
-    if (state.clientRunId == null) return;
+    if (_changingWorkout || state.clientRunId == null) return;
 
     final clientRunId = state.clientRunId!;
-
-    _runTimer?.cancel();
-    _locationSubscription?.cancel();
-    _stepSubscription?.cancel();
+    _changingWorkout = true;
+    try {
+      await _stopRecording();
+      await _sessions.discard(clientRunId);
+    } catch (_) {
+      if (state.status == 'running') _startTimerAndStreams();
+      rethrow;
+    } finally {
+      _changingWorkout = false;
+    }
 
     emit(
       RunTrackerState(
         status: 'idle',
+        activityType: state.activityType,
+        stepsAvailable: state.stepsAvailable,
         permissionsGranted: state.permissionsGranted,
         initialPosition: state.initialPosition,
         targetPaceSPerKm: state.targetPaceSPerKm,
@@ -969,23 +918,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
 
     _initDefaultShoe();
 
-    Future.microtask(() async {
-      try {
-        if (await FlutterForegroundTask.isRunningService) {
-          await FlutterForegroundTask.stopService();
-        }
-      } catch (e) {
-        debugPrint('[DISCARD_RUN] Error stopping foreground service: $e');
-      }
-
-      _clearRunFlagAndRestartStepCounter();
-
-      try {
-        await _sessions.discard(clientRunId);
-      } catch (e) {
-        debugPrint('[DISCARD_RUN] Isar cleanup error: $e');
-      }
-    });
+    unawaited(_syncBackgroundService());
 
     _refreshLocationAfterRun();
   }
@@ -1000,56 +933,85 @@ class RunTrackerCubit extends Cubit<RunTrackerState> {
       );
       if (state.status == 'idle') {
         emit(state.copyWith(initialPosition: pos));
-        _lastPosition = pos;
       }
     } catch (_) {}
   }
 
-  void _clearRunFlagAndRestartStepCounter() async {
-    try {
-      final prefs = _preferences;
-      await prefs.setBool('run_active', false);
-    } catch (_) {}
+  Future<void> _stopRecording() async {
+    _runTimer?.cancel();
+    _runTimer = null;
+    await _locationSubscription?.cancel();
+    _locationSubscription = null;
+    await _pointWrites;
+  }
 
-    await Future.delayed(const Duration(milliseconds: 500));
+  String? _backgroundMode;
+  Future<void> _serviceChanges = Future.value();
 
-    try {
-      FlutterForegroundTask.init(
-        androidNotificationOptions: AndroidNotificationOptions(
-          channelId: 'trailhead_steps',
-          channelName: 'Step Counter',
-          channelDescription: 'Counts your steps in the background.',
-          channelImportance: NotificationChannelImportance.LOW,
-          priority: NotificationPriority.LOW,
-        ),
-        iosNotificationOptions: const IOSNotificationOptions(
-          showNotification: false,
-          playSound: false,
-        ),
-        foregroundTaskOptions: ForegroundTaskOptions(
-          eventAction: ForegroundTaskEventAction.repeat(60000),
-          autoRunOnBoot: false,
-          autoRunOnMyPackageReplaced: false,
-          allowWakeLock: true,
-        ),
-      );
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    if (lifecycle == AppLifecycleState.resumed) unawaited(_ensureStepStream());
+    unawaited(_syncBackgroundService());
+  }
 
-      final status = await Permission.activityRecognition.status;
-      if (status.isGranted) {
-        await FlutterForegroundTask.startService(
-          serviceTypes: [ForegroundServiceTypes.health],
-          notificationTitle: 'Trailhead',
-          notificationText: '0 steps today',
-          callback: backgroundStepCallback,
+  Future<void> _syncBackgroundService() {
+    if (!Platform.isAndroid) return Future.value();
+    _serviceChanges = _serviceChanges.then((_) async {
+      try {
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        final tracking = state.clientRunId != null;
+        final mode = lifecycle == null ||
+                lifecycle == AppLifecycleState.resumed ||
+                lifecycle == AppLifecycleState.detached
+            ? null
+            : tracking ? 'workout' : _stepSubscription != null ? 'steps' : null;
+        final running = await FlutterForegroundTask.isRunningService;
+        if (running && mode != null && mode == _backgroundMode) return;
+        if (running) await FlutterForegroundTask.stopService();
+        _backgroundMode = null;
+        if (mode == null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return;
+        FlutterForegroundTask.init(
+          androidNotificationOptions: AndroidNotificationOptions(
+            channelId: 'trailhead_background_tracking',
+            channelName: 'Background Tracking',
+            channelDescription: 'Activity and steps while Trailhead is in the background.',
+            channelImportance: NotificationChannelImportance.LOW,
+            priority: NotificationPriority.LOW,
+          ),
+          iosNotificationOptions: const IOSNotificationOptions(
+            showNotification: false, playSound: false,
+          ),
+          foregroundTaskOptions: ForegroundTaskOptions(
+            eventAction: ForegroundTaskEventAction.nothing(),
+            autoRunOnBoot: false,
+            allowWakeLock: true,
+          ),
         );
+        final result = await FlutterForegroundTask.startService(
+          serviceTypes: [
+            if (tracking) ForegroundServiceTypes.location,
+            if (!tracking || _stepSubscription != null) ForegroundServiceTypes.health,
+          ],
+          notificationTitle: 'Trailhead',
+          notificationText: tracking ? 'Recording your workout' : 'Counting steps',
+          callback: startCallback,
+        );
+        if (result is ServiceRequestFailure) {
+          debugPrint('[BACKGROUND_TRACKING] ${result.error}');
+          return;
+        }
+        _backgroundMode = mode;
+        _updateForegroundNotification();
+      } catch (error) {
+        debugPrint('[BACKGROUND_TRACKING] $error');
       }
-    } catch (e) {
-      debugPrint('[STEP_COUNTER] Error restarting step counter: $e');
-    }
+    });
+    return _serviceChanges;
   }
 
   @override
   Future<void> close() async {
+    WidgetsBinding.instance.removeObserver(this);
     _runTimer?.cancel();
     await _locationSubscription?.cancel();
     await _stepSubscription?.cancel();

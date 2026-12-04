@@ -2,8 +2,30 @@ import 'package:trailhead_mobile/features/history/domain/history_use_case_route_
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trailhead_mobile/features/history/domain/history_use_case_elevation_gain.dart';
 import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_format_activity.dart';
+import 'package:trailhead_mobile/features/run_tracking/domain/route_elevation_sampler.dart';
 
 void main() {
+  test('records elevation at the first fix and every 200 metres', () {
+    final sampler = RouteElevationSampler();
+    expect(sampler.sample(0, 10), 10);
+    expect(sampler.sample(40, 75), isNull);
+    expect(sampler.sample(200, 14), 14);
+    expect(sampler.sample(350, 100), isNull);
+    expect(sampler.sample(400, 13), 13);
+    expect(sampler.gain, 4);
+  });
+
+  test('missing altitude between samples does not create a drop in splits', () {
+    final start = DateTime.utc(2026, 11, 29);
+    RouteMetricPoint point(int second, double lng, double? elevation) => (
+      lat: 0, lng: lng, timestamp: start.add(Duration(seconds: second)),
+      speed: null, elevation: elevation, cadence: null, isPaused: false,
+    );
+    final points = [point(0, 0, 100), point(120, 0.005, 108), point(260, 0.01, null)];
+    expect(calculateActivitySplits(points).first.elevationChange, 8);
+    expect(analyzeRoute(points).elevationGain, 8);
+  });
+
   test('route charts and splits derive elapsed pace from sampled activity', () {
     final start = DateTime(2026, 11, 28);
     final route = <RouteMetricPoint>[

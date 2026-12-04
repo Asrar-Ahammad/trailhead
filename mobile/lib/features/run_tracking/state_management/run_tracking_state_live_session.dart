@@ -6,6 +6,7 @@ class RunTrackerState {
   final double distanceM;
   final int durationS;
   final int stepCount;
+  final bool stepsAvailable;
   final bool gpsWeak;
   final bool permissionsGranted;
   final bool permissionsChecked;
@@ -23,6 +24,7 @@ class RunTrackerState {
     this.distanceM = 0.0,
     this.durationS = 0,
     this.stepCount = 0,
+    this.stepsAvailable = true,
     this.gpsWeak = false,
     this.permissionsGranted = false,
     this.permissionsChecked = true,
@@ -41,6 +43,7 @@ class RunTrackerState {
     double? distanceM,
     int? durationS,
     int? stepCount,
+    bool? stepsAvailable,
     bool? gpsWeak,
     bool? permissionsGranted,
     bool? permissionsChecked,
@@ -59,6 +62,7 @@ class RunTrackerState {
       distanceM: distanceM ?? this.distanceM,
       durationS: durationS ?? this.durationS,
       stepCount: stepCount ?? this.stepCount,
+      stepsAvailable: stepsAvailable ?? this.stepsAvailable,
       gpsWeak: gpsWeak ?? this.gpsWeak,
       permissionsGranted: permissionsGranted ?? this.permissionsGranted,
       permissionsChecked: permissionsChecked ?? this.permissionsChecked,

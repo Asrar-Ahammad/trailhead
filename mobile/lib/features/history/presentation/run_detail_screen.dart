@@ -355,6 +355,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                                 Positioned.fill(
                                   child: StaticRouteMap(
                                     points: points,
+                                    interactive: true,
                                     isMonochrome: true,
                                     showKilometerMarkers: true,
                                     useMiles: useMiles,

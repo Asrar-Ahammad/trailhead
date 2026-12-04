@@ -192,7 +192,12 @@ class FlyoverTimeline {
 
     double cumDist = 0.0;
     final startTime = validPoints.first.timestamp ?? DateTime.fromMillisecondsSinceEpoch(0);
-    double minEle = validPoints.first.elevation ?? 0.0;
+    var lastElevation = validPoints
+        .map((point) => point.elevation)
+        .whereType<double>()
+        .firstOrNull ?? 0.0;
+    final elevations = <double>[];
+    double minEle = lastElevation;
     double maxEle = minEle;
 
     // Track milestone distance intervals (1000m for km, 1609.34m for miles)
@@ -210,7 +215,9 @@ class FlyoverTimeline {
         cumDist += d;
       }
 
-      final ele = cur.elevation ?? 0.0;
+      final ele = cur.elevation ?? lastElevation;
+      lastElevation = ele;
+      elevations.add(ele);
       if (ele < minEle) minEle = ele;
       if (ele > maxEle) maxEle = ele;
 
@@ -319,7 +326,7 @@ class FlyoverTimeline {
         distanceM: runningDist,
         elapsedS: elapsedS,
         paceSPerKm: paceSPerKm.clamp(120.0, 1200.0), // 2:00/km to 20:00/km reasonable clamp
-        elevationM: cur.elevation ?? 0.0,
+        elevationM: elevations[i],
         speedMPerS: cur.speed ?? (paceSPerKm > 0 ? 1000.0 / paceSPerKm : 0.0),
         cadence: cur.cadence,
         progress: progress,

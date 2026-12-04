@@ -133,31 +133,34 @@ class ActiveRunScreen extends StatelessWidget {
 
                 // Bottom area: Stats card + Controls sheet
                 Expanded(
-                  child: SingleChildScrollView(
-                    reverse: true,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Location Button
-                        RunLocationButton(colors: colors),
-                        RunLiveStats(
-                          trackerState: trackerState,
-                          colors: colors,
-                        ),
-                        const SizedBox(height: 16),
-                        RunActionControls(
-                          trackerState: trackerState,
-                          colors: colors,
-                          onStop: () {
-                            context.read<RunTrackerCubit>().pauseRun();
-                            _showStopSheet(
-                              context,
-                              colors,
-                              trackerState.activityType,
-                            );
-                          },
-                        ),
-                      ],
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Location Button
+                          RunLocationButton(colors: colors),
+                          RunLiveStats(
+                            trackerState: trackerState,
+                            colors: colors,
+                          ),
+                          const SizedBox(height: 16),
+                          RunActionControls(
+                            trackerState: trackerState,
+                            colors: colors,
+                            onStop: () {
+                              context.read<RunTrackerCubit>().pauseRun();
+                              _showStopSheet(
+                                context,
+                                colors,
+                                trackerState.activityType,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
