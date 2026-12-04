@@ -22,6 +22,7 @@ class StaticRouteMap extends StatelessWidget {
     this.padding = const EdgeInsets.all(32.0),
     this.animationProgress,
     this.isMonochrome = false,
+    this.interactive = false,
   });
 
   final List<LatLng> points;
@@ -32,6 +33,7 @@ class StaticRouteMap extends StatelessWidget {
   final EdgeInsets padding;
   final double? animationProgress;
   final bool isMonochrome;
+  final bool interactive;
 
   // Single free OSM tile URL — no API key needed.
   static const String _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -163,14 +165,17 @@ class StaticRouteMap extends StatelessWidget {
               ? CameraFit.bounds(
                   bounds: bounds,
                   padding: padding,
+                  maxZoom: 18,
                 )
               : null,
           initialCenter: center,
           initialZoom: 15.0, // used when bounds is null (single/identical points)
           backgroundColor: Colors.transparent,
-          interactionOptions: const InteractionOptions(
-            // Read-only — disable all gestures on the static map
-            flags: InteractiveFlag.none,
+          interactionOptions: InteractionOptions(
+            flags: interactive
+                ? InteractiveFlag.drag | InteractiveFlag.pinchZoom |
+                    InteractiveFlag.doubleTapZoom
+                : InteractiveFlag.none,
           ),
         ),
         children: [

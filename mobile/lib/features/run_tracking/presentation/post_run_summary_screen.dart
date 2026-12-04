@@ -45,7 +45,6 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
 
   late final AnimationController _staggerController;
   late final Animation<double> _mapFade;
-  late final Animation<double> _mapDraw;
   late final Animation<double> _statsFade;
   late final Animation<double> _prSlide;
   late final Animation<double> _aiFade;
@@ -79,14 +78,6 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
       CurvedAnimation(
         parent: _staggerController,
         curve: const Interval(0.0, 0.1, curve: Curves.easeOut),
-      ),
-    );
-
-    // Map polyline draws stroke-by-stroke (0-900ms)
-    _mapDraw = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _staggerController,
-        curve: const Interval(0.0, 0.3, curve: Curves.easeOut),
       ),
     );
 
@@ -191,22 +182,16 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
 
                           const SizedBox(height: AppSpacing.sm),
 
-                          // 1. Fading/Drawing Map
-                          AnimatedBuilder(
-                            animation: _staggerController,
-                            builder: (context, child) {
-                              return Opacity(
-                                opacity: _mapFade.value,
-                                child: SizedBox(
-                                  height: 250,
-                                  child: StaticRouteMap(
-                                    points: widget.points,
-                                    animationProgress: _mapDraw.value,
-                                    isMonochrome: true,
-                                  ),
-                                ),
-                              );
-                            },
+                          FadeTransition(
+                            opacity: _mapFade,
+                            child: SizedBox(
+                              height: 250,
+                              child: StaticRouteMap(
+                                points: widget.points,
+                                showKilometerMarkers: false,
+                                isMonochrome: true,
+                              ),
+                            ),
                           ),
 
                           const SizedBox(height: AppSpacing.xl),

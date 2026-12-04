@@ -5,6 +5,23 @@ import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isa
 
 void main() {
   group('GpxExportUtil Tests', () {
+    test('orders recovered workout points by time even when sequences repeat', () {
+      final start = DateTime.utc(2026, 11, 29);
+      RunPointIsar point(int seconds, int sequence, double lng) => RunPointIsar()
+        ..lat = 12
+        ..lng = lng
+        ..timestamp = start.add(Duration(seconds: seconds))
+        ..sequence = sequence;
+
+      final xml = GpxExportUtil.generateGpxXml(RunIsar(), [
+        point(30, 1, 77.03),
+        point(10, 1, 77.01),
+        point(20, 2, 77.02),
+      ]);
+      expect(xml.indexOf('lon="77.01"'), lessThan(xml.indexOf('lon="77.02"')));
+      expect(xml.indexOf('lon="77.02"'), lessThan(xml.indexOf('lon="77.03"')));
+    });
+
     test('generateGpxXml escapes XML reserved characters in run titles', () {
       final run = RunIsar()..title = 'Hill & track <easy>';
       expect(

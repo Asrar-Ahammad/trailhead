@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:latlong2/latlong.dart';
 import '../../run_tracking/domain/run_tracking_use_case_calculations.dart';
+import '../../run_tracking/domain/route_elevation_sampler.dart';
 
 typedef RouteMetricPoint = ({
   double? lat,
@@ -43,6 +44,7 @@ RouteAnalytics analyzeRoute(
   final List<RouteChartPoint> paceData = [];
   final List<RouteChartPoint> cadenceData = [];
   final List<RouteChartPoint> elevationData = [];
+  final elevationSampler = RouteElevationSampler();
 
   double maxElevation = -9999;
   double maxCadence = 0;
@@ -115,9 +117,10 @@ RouteAnalytics analyzeRoute(
     }
 
     // Elevation
-    if (point.elevation != null) {
-      elevationData.add((x: currentDistKm, y: point.elevation!));
-      maxElevation = max(maxElevation, point.elevation!);
+    final elevation = elevationSampler.sample(currentDistance, point.elevation);
+    if (elevation != null) {
+      elevationData.add((x: currentDistKm, y: elevation));
+      maxElevation = max(maxElevation, elevation);
     }
 
     lastPoint = point;
@@ -126,9 +129,12 @@ RouteAnalytics analyzeRoute(
   final double avgPace = storedPace ?? 0;
   final double avgCadence = storedCadence ?? 0;
   // Use stored elevation gain; fall back to computing from raw points
-  final double elevationGain = (storedElevation != null && storedElevation > 0)
-      ? storedElevation
-      : _computeElevationGainFromPoints(points);
+  final hasDenseElevation =
+      points.where((point) => point.elevation != null).length >
+      elevationData.length;
+  final elevationGain = hasDenseElevation
+      ? elevationSampler.gain
+      : storedElevation ?? elevationSampler.gain;
   final double fastestPaceSPerKm = maxSpeed > 0 ? (1000.0 / maxSpeed) : 0;
 
   final int elapsedTimeS = (endTime != null && startTime != null)
@@ -153,33 +159,6 @@ RouteAnalytics analyzeRoute(
   );
 }
 
-/// Computes elevation gain from raw GPS points using a 3-point smoothing
-/// window — mirrors the algorithm used during live tracking.
-double _computeElevationGainFromPoints(List<RouteMetricPoint> pts) {
-  final elevPoints = pts
-      .where((p) => p.elevation != null && !p.isPaused)
-      .toList();
-  if (elevPoints.length < 3) return 0.0;
-
-  double gain = 0.0;
-  final List<double> buffer = [];
-  double? lastSmoothed;
-
-  for (final point in elevPoints) {
-    buffer.add(point.elevation!);
-    if (buffer.length > 3) buffer.removeAt(0);
-    if (buffer.length == 3) {
-      final smoothed = buffer.reduce((a, b) => a + b) / 3.0;
-      if (lastSmoothed != null) {
-        final delta = smoothed - lastSmoothed;
-        if (delta > 0) gain += delta;
-      }
-      lastSmoothed = smoothed;
-    }
-  }
-  return gain;
-}
-
 List<ActivitySplit> calculateActivitySplits(List<RouteMetricPoint> points) {
   if (points.isEmpty) return [];
 
@@ -190,23 +169,28 @@ List<ActivitySplit> calculateActivitySplits(List<RouteMetricPoint> points) {
   int currentKm = 1;
   DateTime? splitStartTime;
   DateTime? lastValidTime;
-  double splitStartElevation = 0;
-  double currentElevation = 0;
+  double? splitStartElevation;
+  double? currentElevation;
+  RouteMetricPoint? previousPoint;
+  final elevationSampler = RouteElevationSampler();
+  int elevationChange() {
+    final start = splitStartElevation;
+    final end = currentElevation;
+    return start == null || end == null ? 0 : (end - start).round();
+  }
 
   for (var i = 0; i < points.length; i++) {
     final p = points[i];
-    if (p.timestamp == null || p.lat == null || p.lng == null) continue;
+    if (p.timestamp == null || p.lat == null || p.lng == null ||
+        (lastValidTime != null && !p.timestamp!.isAfter(lastValidTime))) continue;
 
     if (splitStartTime == null) {
       splitStartTime = p.timestamp;
-      splitStartElevation = p.elevation ?? 0;
     }
     lastValidTime = p.timestamp;
-    currentElevation = p.elevation ?? 0;
 
-    if (i > 0) {
-      final prev = points[i - 1];
-      if (prev.lat != null && prev.lng != null && !p.isPaused) {
+    if (previousPoint case final prev?) {
+      if (!p.isPaused) {
         final dist = distanceCalc.as(
           LengthUnit.Meter,
           LatLng(prev.lat!, prev.lng!),
@@ -215,14 +199,18 @@ List<ActivitySplit> calculateActivitySplits(List<RouteMetricPoint> points) {
         accumulatedDistanceM += dist;
       }
     }
+    previousPoint = p;
 
+    currentElevation =
+        elevationSampler.sample(accumulatedDistanceM, p.elevation) ?? currentElevation;
+    splitStartElevation ??= currentElevation;
     if (accumulatedDistanceM >= currentKm * 1000) {
       final durationS = p.timestamp!.difference(splitStartTime!).inSeconds;
       splits.add(
         ActivitySplit(
           kmLabel: '$currentKm',
           paceSPerKm: durationS,
-          elevationChange: (currentElevation - splitStartElevation).round(),
+          elevationChange: elevationChange(),
         ),
       );
 
@@ -245,7 +233,7 @@ List<ActivitySplit> calculateActivitySplits(List<RouteMetricPoint> points) {
         ActivitySplit(
           kmLabel: (partialDistance / 1000).toStringAsFixed(1),
           paceSPerKm: projectedDurationS,
-          elevationChange: (currentElevation - splitStartElevation).round(),
+          elevationChange: elevationChange(),
         ),
       );
     }

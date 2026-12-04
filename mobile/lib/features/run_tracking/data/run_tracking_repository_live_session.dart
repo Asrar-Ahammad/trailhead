@@ -4,6 +4,7 @@ import '../domain/run_tracking_use_case_session_metrics.dart';
 import 'models/daily_steps_isar.dart';
 import 'models/run_isar.dart';
 import 'models/run_point_isar.dart';
+import 'recorded_route_points.dart';
 
 class LiveSessionRepository {
   LiveSessionRepository(this.isar);
@@ -14,6 +15,7 @@ class LiveSessionRepository {
       .statusEqualTo('running')
       .or()
       .statusEqualTo('paused')
+      .sortByStartTime()
       .findAll();
 
   Future<void> save(RunIsar run) async {
@@ -36,15 +38,23 @@ class LiveSessionRepository {
   }
 
   Future<List<LatLng>> readRoute(String id) async {
-    final rows = await isar.runPointIsars
-        .filter()
-        .clientRunIdEqualTo(id)
-        .sortBySequence()
-        .findAll();
+    final rows = await readRecordedRoute(isar, id);
     return rows
         .where((point) => point.lat != null && point.lng != null)
         .map((point) => LatLng(point.lat!, point.lng!))
         .toList(growable: false);
+  }
+
+  Future<int> lastSequence(String id) async {
+    final point = await isar.runPointIsars.filter()
+        .clientRunIdEqualTo(id).sortBySequenceDesc().findFirst();
+    return point?.sequence ?? 0;
+  }
+
+  Future<DateTime?> lastPointTime(String id) async {
+    final point = await isar.runPointIsars.filter()
+        .clientRunIdEqualTo(id).sortByTimestampDesc().findFirst();
+    return point?.timestamp;
   }
 
   Future<void> addPoint(RunPointIsar point) async {
@@ -123,7 +133,7 @@ class LiveSessionRepository {
     await isar.runPointIsars.filter().clientRunIdEqualTo(id).deleteAll();
   });
 
-  Future<void> addDailySteps(DateTime now, int delta, int rawSteps) =>
+  Future<void> addDailySteps(DateTime now, int delta) =>
       isar.writeTxn(() async {
         final key = now.toIso8601String().split('T').first;
         final record =
@@ -139,7 +149,6 @@ class LiveSessionRepository {
         record
           ..steps += delta
           ..hourlySteps = hours
-          ..lastPedometerValue = rawSteps
           ..lastUpdated = now;
         await isar.dailyStepsIsars.put(record);
       });

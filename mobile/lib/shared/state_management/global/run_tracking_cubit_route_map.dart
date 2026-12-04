@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -8,8 +9,11 @@ class RunRouteMapCubit extends Cubit<RunRouteMapState> {
   RunRouteMapCubit(Stream<List<LatLng>> routes)
     : super((points: const [], recenterVersion: 0)) {
     _subscription = routes.listen(
-      (points) =>
-          emit((points: points, recenterVersion: state.recenterVersion)),
+      (points) {
+        if (!listEquals(points, state.points)) {
+          emit((points: points, recenterVersion: state.recenterVersion));
+        }
+      },
       onError: (Object error, StackTrace trace) => addError(error, trace),
     );
   }

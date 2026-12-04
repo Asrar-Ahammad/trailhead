@@ -142,8 +142,12 @@ class RunLiveStatsState extends State<RunLiveStats> {
                         children: [
                           // Steps
                           _StatColumn(
-                            value: widget.trackerState.stepCount.toString(),
-                            label: 'Steps',
+                            value: widget.trackerState.stepsAvailable
+                                ? widget.trackerState.stepCount.toString()
+                                : '—',
+                            label: widget.trackerState.stepsAvailable
+                                ? 'Steps'
+                                : 'Steps unavailable',
                             colors: widget.colors,
                           ),
 
