@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../run_tracking/data/recorded_route_points.dart';
 import '../../run_tracking/application/run_format_utils.dart';
 import '../../run_tracking/data/models/run_isar.dart';
 import '../../run_tracking/data/models/run_point_isar.dart';
@@ -87,8 +88,7 @@ class GpxExportUtil {
     buffer.writeln('    <trkseg>');
     
     // Points
-    for (final p in points) {
-      if (p.lat == null || p.lng == null) continue;
+    for (final p in orderRecordedRoute(points)) {
       
       buffer.writeln('      <trkpt lat="${p.lat}" lon="${p.lng}">');
       if (p.elevation != null) {

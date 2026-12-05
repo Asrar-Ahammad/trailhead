@@ -6,6 +6,7 @@ import 'package:trailhead_mobile/features/haptics/domain/haptics_repository_feed
 import 'package:trailhead_mobile/features/haptics/domain/haptics_use_case_play_feedback.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
 import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_distance_chart.dart';
+import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_coach_card.dart';
 import 'package:trailhead_mobile/features/stats/domain/stats_repository_personal_records.dart';
 import 'package:trailhead_mobile/features/stats/state_management/stats_bloc_edit_record.dart';
 import 'package:trailhead_mobile/features/you/presentation/widgets/records_tab.dart';
@@ -15,7 +16,11 @@ import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_
 import 'package:trailhead_mobile/features/weather/domain/weather_repository_current_conditions.dart';
 import 'package:trailhead_mobile/features/weather/domain/weather_use_case_pacing.dart';
 import 'package:trailhead_mobile/features/history/presentation/share_activity_screen.dart';
+import 'package:trailhead_mobile/features/history/presentation/widgets/history_primary_metric.dart';
+import 'package:trailhead_mobile/features/history/presentation/widgets/run_charts_section.dart';
+import 'package:trailhead_mobile/features/history/presentation/widgets/run_metric_chart.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
+import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isar.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:trailhead_mobile/features/you/domain/you_use_case_progress_calendar.dart';
@@ -307,6 +312,113 @@ void main() {
     await tester.tap(setPace);
     await tester.pump();
     expect(tracker.state.targetPaceSPerKm, 330);
+  });
+
+  testWidgets('Home coach labels wrap on a narrow screen with large text', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    await tester.pumpWidget(
+      layoutHarness(
+        SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: HomeCoachCard(
+            coachData: AiCoachData(
+              coachingFeedback: 'Take an easy day to recover.',
+              fatigueFlag: 'Training load is high.',
+              loadStatus: 'RECOVERY NEEDED',
+            ),
+            colors: colors,
+          ),
+        ),
+      ),
+    );
+    final title = find.text('AI // ATHLETE COACH');
+    final status = find.text('RECOVERY NEEDED');
+    expect(
+      tester.getTopLeft(status).dy,
+      greaterThan(tester.getTopLeft(title).dy),
+    );
+    expect(find.text('Ask Coach'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Activity pace and its unit stay together in a narrow tile', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    await tester.pumpWidget(
+      layoutHarness(
+        const Center(
+          child: SizedBox(
+            width: 88,
+            child: HistoryPrimaryMetric(
+              label: 'AVG PACE',
+              value: '180:06',
+              unit: '/KM',
+              highlighted: true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final pace = find.text('180:06 /KM');
+    expect(pace, findsOneWidget);
+    expect(tester.renderObject<RenderParagraph>(pace).didExceedMaxLines, isFalse);
+    expect(tester.getRect(pace).width, lessThanOrEqualTo(88.1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Activity charts contain signed elevation and keep metric colors', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    final start = DateTime.utc(2026, 12, 4);
+    final points = [
+      for (var i = 0; i < 3; i++)
+        RunPointIsar()
+          ..lat = 0
+          ..lng = i * 0.003
+          ..timestamp = start.add(Duration(minutes: 2 * i))
+          ..speed = 3
+          ..cadence = 160
+          ..elevation = [-40.0, -24.0, -38.0][i],
+    ];
+    await tester.pumpWidget(
+      layoutHarness(
+        BlocProvider(
+          create: (_) => DistanceUnitCubit(),
+          child: SingleChildScrollView(
+            child: RunChartsSection(
+              run: RunIsar()..avgPaceSPerKm = 800,
+              points: points,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final charts = tester.widgetList<RunMetricChart>(
+      find.byType(RunMetricChart),
+    );
+    expect(
+      {for (final chart in charts) chart.type: chart.color},
+      {
+        MetricType.pace: Colors.blueAccent,
+        MetricType.cadence: Colors.pinkAccent,
+        MetricType.elevation: Colors.grey.shade400,
+      },
+    );
+    final lineCharts = tester.widgetList<LineChart>(find.byType(LineChart));
+    final elevation = lineCharts.last.data;
+    expect(elevation.minY, lessThan(-40));
+    expect(elevation.maxY, inExclusiveRange(-24, 0));
+    expect(elevation.clipData, const FlClipData.all());
+    final pace = lineCharts.first.data;
+    expect(pace.minY, lessThan(-800));
+    expect(pace.extraLinesData.horizontalLines.single.y, -800);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Home mileage chart fits its title, readout, and seven days', (

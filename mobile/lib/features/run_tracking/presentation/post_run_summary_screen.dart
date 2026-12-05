@@ -1,4 +1,5 @@
 import '../domain/run_tracking_use_case_recap_metrics.dart';
+import '../domain/run_tracking_use_case_calculations.dart';
 import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
 import 'dart:async';
 import '../state_management/run_tracking_bloc_post_run_summary.dart';
@@ -45,7 +46,6 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
 
   late final AnimationController _staggerController;
   late final Animation<double> _mapFade;
-  late final Animation<double> _mapDraw;
   late final Animation<double> _statsFade;
   late final Animation<double> _prSlide;
   late final Animation<double> _aiFade;
@@ -79,14 +79,6 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
       CurvedAnimation(
         parent: _staggerController,
         curve: const Interval(0.0, 0.1, curve: Curves.easeOut),
-      ),
-    );
-
-    // Map polyline draws stroke-by-stroke (0-900ms)
-    _mapDraw = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _staggerController,
-        curve: const Interval(0.0, 0.3, curve: Curves.easeOut),
       ),
     );
 
@@ -191,22 +183,18 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
 
                           const SizedBox(height: AppSpacing.sm),
 
-                          // 1. Fading/Drawing Map
-                          AnimatedBuilder(
-                            animation: _staggerController,
-                            builder: (context, child) {
-                              return Opacity(
-                                opacity: _mapFade.value,
-                                child: SizedBox(
-                                  height: 250,
-                                  child: StaticRouteMap(
-                                    points: widget.points,
-                                    animationProgress: _mapDraw.value,
-                                    isMonochrome: true,
-                                  ),
-                                ),
-                              );
-                            },
+                          FadeTransition(
+                            opacity: _mapFade,
+                            child: SizedBox(
+                              height: 250,
+                              child: StaticRouteMap(
+                                points: TrackingCalcs.hasMeasuredDistance(
+                                  widget.run.distanceM ?? 0,
+                                ) ? widget.points : const [],
+                                showKilometerMarkers: false,
+                                isMonochrome: true,
+                              ),
+                            ),
                           ),
 
                           const SizedBox(height: AppSpacing.xl),
@@ -453,7 +441,9 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
   Widget _buildStatsGrid(AppColors colors, bool useMiles) {
     final distance = widget.run.distanceM ?? 0.0;
     final duration = (widget.run.durationS ?? 0).toDouble();
-    final pace = widget.run.avgPaceSPerKm ?? 0.0;
+    final pace = TrackingCalcs.canCalculatePace(distance)
+        ? widget.run.avgPaceSPerKm
+        : null;
 
     final metrics = recapMetrics(
       distanceM: distance,
@@ -548,7 +538,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
 
   Widget _buildStatItem(
     String label,
-    double target,
+    double? target,
     int durationMs,
     String Function(double) formatter,
     AppColors colors, {
@@ -556,7 +546,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
   }) {
     return Column(
       children: [
-        if (_statsAnimationStarted)
+        if (_statsAnimationStarted && target != null)
           CountUpText(
             targetValue: target,
             duration: Duration(milliseconds: durationMs),
@@ -569,7 +559,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
           )
         else
           Text(
-            formatter(0),
+            target == null ? '—' : formatter(0),
             style: small
                 ? AppTextStyles.displayMedium(color: colors.textPrimary)
                 : AppTextStyles.displayStat(color: colors.textPrimary),

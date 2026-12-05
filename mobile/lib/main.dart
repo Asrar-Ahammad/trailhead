@@ -30,13 +30,11 @@ import 'features/run_tracking/data/models/daily_steps_isar.dart';
 import 'features/stats/data/models/personal_record_isar.dart';
 import 'features/stats/data/models/weekly_report_isar.dart';
 import 'features/goals/data/models/goal_isar.dart';
-import 'features/run_tracking/application/background_step_service.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'features/notifications/domain/notifications_repository_streak_nudge.dart';
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'shared/theme/app_themes.dart';
 import 'shared/navigation/sound_navigator_observer.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'features/navigation/presentation/navigation_scaffold_main_tabs.dart';
 import 'core/di/dependency_injection.dart';
 import 'shared/state_management/global/ai_config_cubit.dart';
@@ -71,50 +69,6 @@ void main() async {
     WeeklyReportIsarSchema,
     GoalIsarSchema,
   ], directory: dir.path);
-
-  // Start background step counter service
-  try {
-    FlutterForegroundTask.init(
-      androidNotificationOptions: AndroidNotificationOptions(
-        channelId: 'trailhead_steps',
-        channelName: 'Step Counter',
-        channelDescription: 'Counts your steps in the background.',
-        channelImportance: NotificationChannelImportance.LOW,
-        priority: NotificationPriority.LOW,
-      ),
-      iosNotificationOptions: const IOSNotificationOptions(
-        showNotification: false,
-        playSound: false,
-      ),
-      foregroundTaskOptions: ForegroundTaskOptions(
-        eventAction: ForegroundTaskEventAction.repeat(
-          60000,
-        ), // Update notification every 60s
-        autoRunOnBoot: false,
-        autoRunOnMyPackageReplaced: false,
-        allowWakeLock: true,
-      ),
-    );
-
-    // Only start if not already running (e.g. run tracker service is active)
-    final isRunning = await FlutterForegroundTask.isRunningService;
-    if (!isRunning) {
-      final status = await Permission.activityRecognition.status;
-      if (status.isGranted) {
-        FlutterForegroundTask.startService(
-          notificationTitle: 'Trailhead',
-          notificationText: '0 steps today',
-          callback: backgroundStepCallback,
-        );
-      } else {
-        debugPrint(
-          'Activity recognition permission not granted. Skipping background step counter.',
-        );
-      }
-    }
-  } catch (e, st) {
-    debugPrint('Background step counter init error: $e\n$st');
-  }
 
   final prefs = await SharedPreferences.getInstance();
   final savedTheme = prefs.getString('themeMode');

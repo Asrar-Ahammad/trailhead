@@ -348,8 +348,8 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
       icon: PhosphorIcons.lightning,
       child: LineChart(
         LineChartData(
-          minX: 0,
-          maxX: 6,
+          minX: -0.25,
+          maxX: 6.25,
           minY: 0,
           maxY: maxY * 1.2,
           lineTouchData: LineTouchData(
@@ -389,6 +389,7 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
                 },
             touchTooltipData: LineTouchTooltipData(
               showOnTopOfTheChartBoxArea: true,
+              fitInsideHorizontally: true,
               tooltipMargin: 8,
               getTooltipColor: (touchedSpot) => Colors.blue,
               getTooltipItems: (touchedSpots) {
@@ -412,6 +413,9 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
               sideTitles: SideTitles(
                 showTitles: true,
                 interval: 1,
+                reservedSize: 28,
+                minIncluded: false,
+                maxIncluded: false,
                 getTitlesWidget: (value, meta) {
                   if (value % 1 != 0) return const SizedBox.shrink();
                   const days = [
@@ -440,7 +444,8 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
             leftTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 44,
+                reservedSize: 48,
+                maxIncluded: false,
                 getTitlesWidget: (value, meta) {
                   if (value == 0) return const SizedBox.shrink();
                   final mins = value.floor();
@@ -520,8 +525,8 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
       icon: PhosphorIcons.chartLine,
       child: LineChart(
         LineChartData(
-          minX: 0,
-          maxX: 6,
+          minX: -0.25,
+          maxX: 6.25,
           minY: 0,
           maxY: maxY * 1.2,
           lineTouchData: LineTouchData(
@@ -561,6 +566,7 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
                 },
             touchTooltipData: LineTouchTooltipData(
               showOnTopOfTheChartBoxArea: true,
+              fitInsideHorizontally: true,
               tooltipMargin: 8,
               getTooltipColor: (touchedSpot) => Colors.pink,
               getTooltipItems: (touchedSpots) {
@@ -582,6 +588,9 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
               sideTitles: SideTitles(
                 showTitles: true,
                 interval: 1,
+                reservedSize: 28,
+                minIncluded: false,
+                maxIncluded: false,
                 getTitlesWidget: (value, meta) {
                   if (value % 1 != 0) return const SizedBox.shrink();
                   const days = [
@@ -610,7 +619,8 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
             leftTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 36,
+                reservedSize: 48,
+                maxIncluded: false,
                 getTitlesWidget: (value, meta) {
                   if (value == 0) return const SizedBox.shrink();
                   return Padding(

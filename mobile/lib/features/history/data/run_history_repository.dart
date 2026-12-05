@@ -1,6 +1,7 @@
 import 'package:isar/isar.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isar.dart';
+import '../../run_tracking/data/recorded_route_points.dart';
 import 'package:trailhead_mobile/features/stats/data/models/personal_record_isar.dart';
 import '../domain/entities/manual_run.dart';
 import '../domain/repositories/manual_run_repository.dart';
@@ -43,13 +44,8 @@ class RunHistoryRepository implements ManualRunRepository {
     return _isar.runIsars.filter().clientRunIdEqualTo(clientRunId).findFirst();
   }
 
-  Future<List<RunPointIsar>> getRunPoints(String clientRunId) async {
-    return _isar.runPointIsars
-        .filter()
-        .clientRunIdEqualTo(clientRunId)
-        .sortBySequence()
-        .findAll();
-  }
+  Future<List<RunPointIsar>> getRunPoints(String clientRunId) =>
+      readRecordedRoute(_isar, clientRunId);
 
   Future<void> deleteRun(int id, {String? clientRunId}) =>
       _isar.writeTxn(() => _deleteRun(id, clientRunId));

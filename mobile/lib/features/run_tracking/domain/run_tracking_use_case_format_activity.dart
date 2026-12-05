@@ -1,3 +1,5 @@
+import 'run_tracking_use_case_calculations.dart';
+
 /// Pure formatting utilities for run tracking display values.
 /// No widget dependencies — these are plain Dart functions,
 /// keeping build() methods strictly presentational.
@@ -16,11 +18,10 @@ abstract final class RunFormatUtils {
 
   /// Returns current pace as "MM:SS" per km, or "-:--" if insufficient data.
   static String formatPace(double distanceM, int durationS, bool useMiles) {
-    if (distanceM <= 0 || durationS <= 0) return '-:--';
-    return formatPaceSeconds(
-      durationS / (distanceM / 1000),
-      useMiles: useMiles,
-    );
+    if (!TrackingCalcs.canCalculatePace(distanceM) || durationS <= 0) {
+      return '-:--';
+    }
+    return formatPaceSeconds(durationS / (distanceM / 1000), useMiles: useMiles);
   }
 
   static String formatPaceSeconds(

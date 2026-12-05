@@ -33,6 +33,7 @@ class _LiveRunMapState extends State<LiveRunMap> {
   /// Last position the camera was centered on.
   /// Used to detect when position changes so we can re-center.
   LatLng? _lastCenteredAt;
+  bool _followLocation = true;
 
   /// Falls to true after 12 s to guarantee the locating overlay is
   /// always dismissed even when GPS is completely unavailable.
@@ -71,11 +72,14 @@ class _LiveRunMapState extends State<LiveRunMap> {
 
   /// Moves the camera to [pos] if it differs from the last centered position.
   void _centerIfNewPosition(LatLng? pos) {
-    if (pos == null) return;
+    if (pos == null || !_followLocation) return;
     if (_lastCenteredAt == pos) return;
-    _lastCenteredAt = pos;
     try {
-      _mapController.move(pos, _runningZoom);
+      final zoom = _lastCenteredAt == null
+          ? _runningZoom
+          : _mapController.camera.zoom;
+      _mapController.move(pos, zoom);
+      _lastCenteredAt = pos;
     } catch (_) {
       // Controller not ready yet — will be handled on next rebuild.
     }
@@ -126,6 +130,7 @@ class _LiveRunMapState extends State<LiveRunMap> {
   );
 
   void _recenter() {
+    _followLocation = true;
     _lastCenteredAt = null;
     final position = _currentPosition();
     if (position == null) return;
@@ -141,26 +146,23 @@ class _LiveRunMapState extends State<LiveRunMap> {
     final colors = Theme.of(context).extension<AppColors>()!;
     final brightness = Theme.of(context).brightness;
     final points = context.select((RunRouteMapCubit cubit) => cubit.state.points);
-    final trackerState = context.watch<RunTrackerCubit>().state;
+    final trackerState = context.select((RunTrackerCubit tracker) => (
+      position: tracker.state.initialPosition,
+      permissionsChecked: tracker.state.permissionsChecked,
+      permissionsGranted: tracker.state.permissionsGranted,
+    ));
 
 
     // ── Derive the current user position ──────────────────────────────────
     // Priority: live GPS route > initialPosition from state > widget prop.
-    final trackerPos = trackerState.initialPosition;
+    final trackerPos = trackerState.position;
     final LatLng? livePosition = points.isNotEmpty
         ? points.last
         : (trackerPos != null
             ? LatLng(trackerPos.latitude, trackerPos.longitude)
             : widget.initialLocation);
 
-    // ── Camera control ────────────────────────────────────────────────────
-    // During a run: follow the latest GPS point every frame.
-    // Pre-run: center once whenever position changes (first fix or manual refresh).
-    if (points.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _mapController.move(points.last, _runningZoom);
-      });
-    } else {
+    if (_followLocation && livePosition != _lastCenteredAt) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _centerIfNewPosition(livePosition);
       });
@@ -185,6 +187,9 @@ class _LiveRunMapState extends State<LiveRunMap> {
             options: MapOptions(
               initialCenter: initialCenter,
               initialZoom: initialZoom,
+              onPositionChanged: (_, hasGesture) {
+                if (hasGesture) _followLocation = false;
+              },
               // Prevent zooming out to world-wrap level (which duplicates
               // markers) and zooming too far in past useful detail.
               minZoom: 3.0,

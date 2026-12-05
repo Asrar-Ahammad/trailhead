@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../run_tracking/domain/route_elevation_sampler.dart';
 
 typedef GapSample = ({
   double? lat,
@@ -39,87 +40,48 @@ abstract final class GapCalculator {
   }
 
   static double? computeGap(Iterable<GapSample> rawPoints) {
-    // Filter to points with valid data and not paused
-    final points = rawPoints
-        .where(
-          (p) =>
-              p.elevation != null &&
-              p.lat != null &&
-              p.lng != null &&
-              p.timestamp != null &&
-              !p.isPaused,
-        )
-        .toList();
+    GapSample? previous;
+    double distance = 0;
+    double elapsed = 0;
+    double? lastElevation;
+    double sampleDistance = 0;
+    double sampleElapsed = 0;
+    double weightedPace = 0;
+    double measuredDistance = 0;
 
-    if (points.length < 2) return null;
-
-    final altitudeBuffer = <double>[];
-    double? lastSmoothedAlt;
-    DateTime lastPointTime = points.first.timestamp!;
-    double lastPointLat = points.first.lat!;
-    double lastPointLng = points.first.lng!;
-
-    altitudeBuffer.add(points.first.elevation!);
-
-    double totalWeightedGapSPerKm = 0;
-    double totalDistanceM = 0;
-    bool hasValidElevation = false;
-
-    const double maxGrade = 0.40;
-    const double minGrade = -0.40;
-    double lastValidGrade = 0;
-
-    for (int i = 1; i < points.length; i++) {
-      final p = points[i];
-      altitudeBuffer.add(p.elevation!);
-      if (altitudeBuffer.length > 3) {
-        altitudeBuffer.removeAt(0);
+    for (final point in rawPoints) {
+      if (point.lat == null || point.lng == null || point.timestamp == null) {
+        continue;
       }
-
-      double? currentSmoothedAlt;
-      if (altitudeBuffer.length == 3) {
-        currentSmoothedAlt =
-            (altitudeBuffer[0] + altitudeBuffer[1] + altitudeBuffer[2]) / 3.0;
-      }
-
-      final dist = _haversine(lastPointLat, lastPointLng, p.lat!, p.lng!);
-      final durationS =
-          p.timestamp!.difference(lastPointTime).inMilliseconds / 1000.0;
-
-      if (dist > 0 && durationS > 0) {
-        double gradeDecimal = 0;
-        if (lastSmoothedAlt != null && currentSmoothedAlt != null) {
-          final deltaAlt = currentSmoothedAlt - lastSmoothedAlt;
-          gradeDecimal = deltaAlt / dist;
+      final prior = previous;
+      if (prior != null) {
+        final seconds = point.timestamp!.difference(prior.timestamp!).inMilliseconds / 1000;
+        if (seconds <= 0) continue;
+        if (!point.isPaused && !prior.isPaused) {
+          distance += _haversine(prior.lat!, prior.lng!, point.lat!, point.lng!);
+          elapsed += seconds;
         }
-
-        double grade = gradeDecimal;
-        if (grade > maxGrade || grade < minGrade) {
-          grade = lastValidGrade;
-        } else {
-          lastValidGrade = grade;
-          if (grade != 0) hasValidElevation = true;
+      }
+      previous = point;
+      if (point.isPaused) continue;
+      final altitude = point.elevation;
+      if (altitude == null || !altitude.isFinite) continue;
+      final base = lastElevation;
+      final segment = distance - sampleDistance;
+      if (base != null && segment < RouteElevationSampler.intervalMeters - 0.001) {
+        continue;
+      }
+      if (base != null) {
+        final grade = (altitude - base) / segment;
+        if (grade.abs() <= 0.40) {
+          weightedPace += (elapsed - sampleElapsed) * 1000 / _gradeCostFactor(grade);
+          measuredDistance += segment;
         }
-
-        final costFactor = _gradeCostFactor(grade);
-        final segmentRawPaceSPerKm = (durationS / dist) * 1000;
-        final segmentGapPaceSPerKm = segmentRawPaceSPerKm / costFactor;
-
-        totalWeightedGapSPerKm += segmentGapPaceSPerKm * dist;
-        totalDistanceM += dist;
       }
-
-      lastPointLat = p.lat!;
-      lastPointLng = p.lng!;
-      lastPointTime = p.timestamp!;
-
-      if (currentSmoothedAlt != null) {
-        lastSmoothedAlt = currentSmoothedAlt;
-      }
+      lastElevation = altitude;
+      sampleDistance = distance;
+      sampleElapsed = elapsed;
     }
-
-    if (!hasValidElevation || totalDistanceM == 0) return null;
-
-    return totalWeightedGapSPerKm / totalDistanceM;
+    return measuredDistance > 0 ? weightedPace / measuredDistance : null;
   }
 }

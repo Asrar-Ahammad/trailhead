@@ -224,6 +224,9 @@ class ProgressTab extends StatelessWidget {
             bottomTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
+                reservedSize: 28,
+                interval: 3,
+                maxIncluded: false,
                 getTitlesWidget: (value, meta) {
                   if (value % 3 != 0) return const SizedBox.shrink();
                   return Padding(
@@ -241,7 +244,7 @@ class ProgressTab extends StatelessWidget {
             leftTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 56,
+                reservedSize: 64,
                 getTitlesWidget: (value, meta) {
                   if (value == meta.max || value == meta.min || value == 0) {
                     return const SizedBox.shrink();

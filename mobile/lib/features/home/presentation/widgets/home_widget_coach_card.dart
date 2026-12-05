@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
@@ -32,8 +31,11 @@ class HomeCoachCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Header: Tag + Load Status Pill + Chat Button
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -54,8 +56,10 @@ class HomeCoachCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -81,16 +85,17 @@ class HomeCoachCard extends StatelessWidget {
                           color: hasFlag ? colors.warning : colors.accent,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          coachData.loadStatus,
-                          style: AppTextStyles.labelCaps(
-                            color: hasFlag ? colors.warning : colors.accent,
-                          ).copyWith(fontSize: 11),
+                        Flexible(
+                          child: Text(
+                            coachData.loadStatus,
+                            style: AppTextStyles.labelCaps(
+                              color: hasFlag ? colors.warning : colors.accent,
+                            ).copyWith(fontSize: 11),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () {
                       AppNavigator.push(
@@ -195,10 +200,14 @@ class HomeCoachCard extends StatelessWidget {
           const SizedBox(height: 14),
 
           // Footer info & chat link
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     coachData.isAiGenerated
@@ -208,13 +217,15 @@ class HomeCoachCard extends StatelessWidget {
                     size: 13,
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    coachData.isAiGenerated
-                        ? 'LLM ENHANCED'
-                        : 'LOCAL INTELLIGENCE',
-                    style: AppTextStyles.labelCaps(
-                      color: colors.textSecondary,
-                    ).copyWith(fontSize: 9),
+                  Flexible(
+                    child: Text(
+                      coachData.isAiGenerated
+                          ? 'LLM ENHANCED'
+                          : 'LOCAL INTELLIGENCE',
+                      style: AppTextStyles.labelCaps(
+                        color: colors.textSecondary,
+                      ).copyWith(fontSize: 9),
+                    ),
                   ),
                 ],
               ),
@@ -228,12 +239,15 @@ class HomeCoachCard extends StatelessWidget {
                   );
                 },
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'Ask Coach',
-                      style: AppTextStyles.labelCaps(
-                        color: colors.accent,
-                      ).copyWith(fontSize: 10, fontWeight: FontWeight.bold),
+                    Flexible(
+                      child: Text(
+                        'Ask Coach',
+                        style: AppTextStyles.labelCaps(
+                          color: colors.accent,
+                        ).copyWith(fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
                     ),
                     const SizedBox(width: 4),
                     Icon(

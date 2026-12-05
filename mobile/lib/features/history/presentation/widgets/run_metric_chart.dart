@@ -41,6 +41,9 @@ class RunMetricChart extends StatefulWidget {
 class _RunMetricChartState extends State<RunMetricChart> {
   int? _lastTouchedIndex;
 
+  double _plotValue(double value) =>
+      widget.type == MetricType.pace ? -value : value;
+
   String _getTooltipMessage(MetricType type) {
     switch (type) {
       case MetricType.pace:
@@ -55,42 +58,30 @@ class _RunMetricChartState extends State<RunMetricChart> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    
-    if (widget.data.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final spots = [
+      for (final point in widget.data)
+        if (point.x.isFinite && point.x >= 0 && point.y.isFinite)
+          FlSpot(point.x, _plotValue(point.y)),
+    ];
+    if (spots.isEmpty) return const SizedBox.shrink();
 
-    // Process data to avoid infinite or NaN values
-    final cleanData = widget.data.where((p) => p.y.isFinite && !p.y.isNaN).toList();
-    if (cleanData.isEmpty) return const SizedBox.shrink();
+    final useMiles = context.watch<DistanceUnitCubit>().state;
+    final average = widget.average;
+    final plottedAverage = average != null && average.isFinite
+        ? _plotValue(average)
+        : null;
+    final yValues = [
+      for (final spot in spots) spot.y,
+      if (plottedAverage != null) plottedAverage,
+    ];
+    final minY = yValues.reduce(min);
+    final maxY = yValues.reduce(max);
+    // Elevation can be below sea level. Pad the signed range as drawn.
+    final yPadding = max((maxY - minY) * 0.1, 1.0);
 
-    // Determine Y-axis bounds
-    double minY = cleanData.map((e) => e.y).reduce(min);
-    double maxY = cleanData.map((e) => e.y).reduce(max);
-    
-    if (widget.type == MetricType.pace) {
-      // Invert pace so faster (lower seconds) is higher on the chart
-      // We will plot negative values
-      minY = -maxY;
-      maxY = -cleanData.map((e) => e.y).reduce(min);
-      
-      // Add padding
-      final yRange = max(maxY - minY, 1.0);
-      minY = minY - yRange * 0.1;
-      maxY = maxY + yRange * 0.1;
-    } else {
-      // Add padding to minY and maxY for visual breathing room
-      final yRange = max(maxY - minY, 1.0);
-      minY = max(0, minY - yRange * 0.1);
-      maxY = maxY + yRange * 0.1;
-    }
-
-    final double minX = cleanData.first.x;
-    final double maxX = cleanData.last.x;
-    
-    final List<FlSpot> spots = cleanData.map((p) {
-      return FlSpot(p.x, widget.type == MetricType.pace ? -p.y : p.y);
-    }).toList();
+    final minX = spots.map((spot) => spot.x).reduce(min);
+    final maxX = spots.map((spot) => spot.x).reduce(max);
+    final xPadding = max((maxX - minX) * 0.04, 0.02);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,10 +90,15 @@ class _RunMetricChartState extends State<RunMetricChart> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              widget.title,
-              style: AppTextStyles.headline(color: colors.textPrimary).copyWith(fontSize: 20),
+            Flexible(
+              child: Text(
+                widget.title,
+                style: AppTextStyles.headline(
+                  color: colors.textPrimary,
+                ).copyWith(fontSize: 20),
+              ),
             ),
+            const SizedBox(width: 8),
             Tooltip(
               message: _getTooltipMessage(widget.type),
               triggerMode: TooltipTriggerMode.tap,
@@ -122,13 +118,15 @@ class _RunMetricChartState extends State<RunMetricChart> {
         // Chart
         Container(
           height: 200,
-          padding: const EdgeInsets.only(right: 16, top: 16, bottom: 8, left: 0),
+          padding: const EdgeInsets.fromLTRB(8, 16, 16, 12),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: colors.surfaceRaised,
             borderRadius: BorderRadius.circular(12),
           ),
           child: LineChart(
             LineChartData(
+              clipData: const FlClipData.all(),
               lineTouchData: LineTouchData(
                 getTouchedSpotIndicator: (LineChartBarData barData, List<int> spotIndexes) {
                   return spotIndexes.map((index) {
@@ -153,7 +151,8 @@ class _RunMetricChartState extends State<RunMetricChart> {
                   }
                 },
                 touchTooltipData: LineTouchTooltipData(
-                  showOnTopOfTheChartBoxArea: true,
+                  fitInsideHorizontally: true,
+                  fitInsideVertically: true,
                   tooltipMargin: 8,
                   getTooltipColor: (touchedSpot) => widget.color.withOpacity(0.8),
                   getTooltipItems: (touchedSpots) {
@@ -177,10 +176,10 @@ class _RunMetricChartState extends State<RunMetricChart> {
                   },
                 ),
               ),
-              minX: minX,
-              maxX: maxX,
-              minY: minY,
-              maxY: maxY,
+              minX: max(0, minX - xPadding),
+              maxX: maxX + xPadding,
+              minY: minY - yPadding,
+              maxY: maxY + yPadding,
               gridData: FlGridData(
                 show: true,
                 drawVerticalLine: true,
@@ -201,6 +200,8 @@ class _RunMetricChartState extends State<RunMetricChart> {
                   sideTitles: SideTitles(
                     showTitles: true,
                     reservedSize: 48,
+                    minIncluded: false,
+                    maxIncluded: false,
                     getTitlesWidget: (value, meta) {
                       if (value == meta.max || value == meta.min) return const SizedBox.shrink();
                       
@@ -227,14 +228,16 @@ class _RunMetricChartState extends State<RunMetricChart> {
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 24,
+                    reservedSize: 28,
+                    minIncluded: false,
+                    maxIncluded: false,
                     interval: max((maxX - minX) / 4, 0.5),
                     getTitlesWidget: (value, meta) {
                       if (value == meta.max || value == meta.min || value == 0) return const SizedBox.shrink();
                       return Padding(
                         padding: const EdgeInsets.only(top: 8.0),
                         child: Text(
-                          RunFormatUtils.formatDistance(value * 1000, context.watch<DistanceUnitCubit>().state) + ' ' + RunFormatUtils.getUnitString(context.watch<DistanceUnitCubit>().state),
+                          '${RunFormatUtils.formatDistance(value * 1000, useMiles)} ${RunFormatUtils.getUnitString(useMiles)}',
                           style: AppTextStyles.label(color: colors.textSecondary).copyWith(fontSize: 10),
                         ),
                       );
@@ -247,20 +250,21 @@ class _RunMetricChartState extends State<RunMetricChart> {
                 LineChartBarData(
                   spots: spots,
                   isCurved: true,
+                  preventCurveOverShooting: true,
                   color: widget.color,
                   barWidth: 3,
                   isStrokeCapRound: true,
-                  dotData: const FlDotData(show: false),
+                  dotData: FlDotData(show: spots.length == 1),
                   belowBarData: BarAreaData(
                     show: true,
                     color: widget.color.withOpacity(0.15),
                   ),
                 ),
               ],
-              extraLinesData: widget.average != null ? ExtraLinesData(
+              extraLinesData: plottedAverage != null ? ExtraLinesData(
                 horizontalLines: [
                   HorizontalLine(
-                    y: widget.type == MetricType.pace ? -widget.average! : widget.average!,
+                    y: plottedAverage,
                     color: colors.textPrimary.withOpacity(0.6),
                     strokeWidth: 1.5,
                     dashArray: [4, 4],

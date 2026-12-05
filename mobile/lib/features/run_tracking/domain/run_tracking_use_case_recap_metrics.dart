@@ -1,4 +1,6 @@
-typedef RecapMetrics = ({double calories, double cadence, double stride});
+import 'run_tracking_use_case_calculations.dart';
+
+typedef RecapMetrics = ({double? calories, double? cadence, double? stride});
 
 RecapMetrics recapMetrics({
   required double distanceM,
@@ -6,7 +8,7 @@ RecapMetrics recapMetrics({
   double? cadence,
   double? stride,
 }) => (
-  calories: calories ?? (distanceM / 1000 * 65),
-  cadence: cadence ?? 160,
-  stride: stride ?? 1.1,
+  calories: TrackingCalcs.hasMeasuredDistance(distanceM) ? calories : null,
+  cadence: cadence,
+  stride: TrackingCalcs.hasMeasuredDistance(distanceM) ? stride : null,
 );
