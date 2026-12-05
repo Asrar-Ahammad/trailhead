@@ -80,6 +80,57 @@ void main() {
       expect(parsed.avgPaceSPerKm, isNull);
     });
 
+    test('parses namespace-prefixed GPX tags', () {
+      const gpx = '''
+<gpx:gpx xmlns:gpx="http://www.topografix.com/GPX/1/1">
+  <gpx:trk>
+    <gpx:name>Prefixed Trail</gpx:name>
+    <gpx:trkseg>
+      <gpx:trkpt lat="12.9716" lon="77.5946">
+        <gpx:ele>900</gpx:ele>
+        <gpx:time>2026-12-01T06:00:00Z</gpx:time>
+      </gpx:trkpt>
+      <gpx:trkpt lat="12.9726" lon="77.5946">
+        <gpx:ele>905</gpx:ele>
+        <gpx:time>2026-12-01T06:01:00Z</gpx:time>
+      </gpx:trkpt>
+    </gpx:trkseg>
+  </gpx:trk>
+</gpx:gpx>
+''';
+
+      final parsed = parseGpxActivity(gpx);
+
+      expect(parsed.title, 'Prefixed Trail');
+      expect(parsed.points.length, 2);
+      expect(parsed.durationS, 60);
+      expect(parsed.distanceM, greaterThan(100));
+    });
+
+    test('does not count jump distance across separate trkseg blocks', () {
+      const gpx = '''
+<gpx version="1.1">
+  <trk>
+    <trkseg>
+      <trkpt lat="12.9716" lon="77.5946"><time>2026-12-01T06:00:00Z</time></trkpt>
+      <trkpt lat="12.9726" lon="77.5946"><time>2026-12-01T06:01:00Z</time></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="13.5000" lon="77.5946"><time>2026-12-01T06:05:00Z</time></trkpt>
+      <trkpt lat="13.5010" lon="77.5946"><time>2026-12-01T06:06:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
+''';
+
+      final parsed = parseGpxActivity(gpx);
+
+      expect(parsed.points.length, 4);
+      // Two ~111 m segments (~222 m total), excluding the ~58 km jump between segments.
+      expect(parsed.distanceM, inInclusiveRange(200, 250));
+      expect(parsed.points[2].speed, isNull);
+    });
+
     test('throws FormatException for non-GPX or empty track', () {
       expect(() => parseGpxActivity('<html></html>'), throwsFormatException);
       expect(

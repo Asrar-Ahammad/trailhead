@@ -32,7 +32,8 @@ class TrackingCalcs {
       !isGpsJump(distanceM, elapsedSeconds, accuracyM);
 
   /// Once movement is underway, accept finer-grained GPS points (4 m, or 2.5 m
-  /// on turns >= 20 degrees) so corners and turnings are plotted accurately.
+  /// on turns >= 20 degrees) when accuracy is good (<= 18 m). Under noisier
+  /// fixes (18–30 m), scale the minimum distance with accuracy to limit drift.
   static bool confirmsRoutePoint({
     required double distanceM,
     required double elapsedSeconds,
@@ -41,10 +42,13 @@ class TrackingCalcs {
   }) {
     if (elapsedSeconds <= 0 || !usableGpsAccuracy(accuracyM)) return false;
     if (isGpsJump(distanceM, elapsedSeconds, accuracyM)) return false;
-    final minDistance =
+    final baseMin =
         (bearingChangeDeg != null && bearingChangeDeg.abs() >= 20.0)
         ? 2.5
         : minimumGpsDistanceM;
+    final minDistance = accuracyM > 18.0
+        ? max(baseMin, accuracyM * 0.6)
+        : baseMin;
     return distanceM.isFinite && distanceM >= minDistance;
   }
 

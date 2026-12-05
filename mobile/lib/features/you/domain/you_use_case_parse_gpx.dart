@@ -24,25 +24,49 @@ typedef ParsedGpxActivity = ({
   List<ParsedGpxPoint> points,
 });
 
-final _trkBlockPattern = RegExp(r'<trk\b[^>]*>([\s\S]*?)<\/trk>', caseSensitive: false);
-final _metadataBlockPattern = RegExp(
-  r'<metadata\b[^>]*>([\s\S]*?)<\/metadata>',
+final _gpxRootPattern = RegExp(r'<(?:\w+:)?gpx\b', caseSensitive: false);
+final _trkBlockPattern = RegExp(
+  r'<(?:\w+:)?trk\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trk>',
   caseSensitive: false,
 );
-final _nameTagPattern = RegExp(r'<name\b[^>]*>([\s\S]*?)<\/name>', caseSensitive: false);
-final _typeTagPattern = RegExp(r'<type\b[^>]*>([\s\S]*?)<\/type>', caseSensitive: false);
-final _timeTagPattern = RegExp(r'<time\b[^>]*>([\s\S]*?)<\/time>', caseSensitive: false);
-final _eleTagPattern = RegExp(r'<ele\b[^>]*>([\s\S]*?)<\/ele>', caseSensitive: false);
+final _trksegBlockPattern = RegExp(
+  r'<(?:\w+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trkseg>',
+  caseSensitive: false,
+);
+final _rteBlockPattern = RegExp(
+  r'<(?:\w+:)?rte\b[^>]*>([\s\S]*?)<\/(?:\w+:)?rte>',
+  caseSensitive: false,
+);
+final _metadataBlockPattern = RegExp(
+  r'<(?:\w+:)?metadata\b[^>]*>([\s\S]*?)<\/(?:\w+:)?metadata>',
+  caseSensitive: false,
+);
+final _nameTagPattern = RegExp(
+  r'<(?:\w+:)?name\b[^>]*>([\s\S]*?)<\/(?:\w+:)?name>',
+  caseSensitive: false,
+);
+final _typeTagPattern = RegExp(
+  r'<(?:\w+:)?type\b[^>]*>([\s\S]*?)<\/(?:\w+:)?type>',
+  caseSensitive: false,
+);
+final _timeTagPattern = RegExp(
+  r'<(?:\w+:)?time\b[^>]*>([\s\S]*?)<\/(?:\w+:)?time>',
+  caseSensitive: false,
+);
+final _eleTagPattern = RegExp(
+  r'<(?:\w+:)?ele\b[^>]*>([\s\S]*?)<\/(?:\w+:)?ele>',
+  caseSensitive: false,
+);
 final _cadenceTagPattern = RegExp(
   r'<(?:\w+:)?cad(?:ence)?\b[^>]*>([\s\S]*?)<\/(?:\w+:)?cad(?:ence)?>',
   caseSensitive: false,
 );
 final _trkptTagPattern = RegExp(
-  r'<trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/trkpt>)',
+  r'<(?:\w+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?trkpt>)',
   caseSensitive: false,
 );
 final _rteptTagPattern = RegExp(
-  r'<rtept\b([^>]*?)(?:\/>|>([\s\S]*?)<\/rtept>)',
+  r'<(?:\w+:)?rtept\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?rtept>)',
   caseSensitive: false,
 );
 final _latAttrPattern = RegExp(r'''lat\s*=\s*["']([^"']+)["']''', caseSensitive: false);
@@ -51,7 +75,7 @@ final _lonAttrPattern = RegExp(r'''lon\s*=\s*["']([^"']+)["']''', caseSensitive:
 /// Parses a GPX XML document into a [ParsedGpxActivity] with computed route metrics.
 /// Throws [FormatException] when the file is not valid GPX or contains no track points.
 ParsedGpxActivity parseGpxActivity(String xmlContent, {String? fallbackTitle}) {
-  if (!xmlContent.toLowerCase().contains('<gpx')) {
+  if (!_gpxRootPattern.hasMatch(xmlContent)) {
     throw const FormatException('File is not a valid GPX document.');
   }
 
@@ -72,7 +96,7 @@ ParsedGpxActivity parseGpxActivity(String xmlContent, {String? fallbackTitle}) {
   for (var i = 0; i < rawPoints.length; i++) {
     final current = rawPoints[i];
     double? speed;
-    if (i > 0) {
+    if (i > 0 && !current.isSegmentStart) {
       final previous = rawPoints[i - 1];
       final segmentDistanceM = TrackingCalcs.calculateDistance(
         previous.lat,
@@ -134,15 +158,67 @@ ParsedGpxActivity parseGpxActivity(String xmlContent, {String? fallbackTitle}) {
   );
 }
 
-List<({double lat, double lng, double? elevation, DateTime? timestamp, int? cadence})> _extractPoints(
-  String xmlContent,
-) {
-  var matches = _trkptTagPattern.allMatches(xmlContent).toList();
-  if (matches.isEmpty) {
-    matches = _rteptTagPattern.allMatches(xmlContent).toList();
+typedef _RawGpxPoint = ({
+  double lat,
+  double lng,
+  double? elevation,
+  DateTime? timestamp,
+  int? cadence,
+  bool isSegmentStart,
+});
+
+List<_RawGpxPoint> _extractPoints(String xmlContent) {
+  final trkSegs = _trksegBlockPattern.allMatches(xmlContent).toList();
+  if (trkSegs.isNotEmpty) {
+    return _extractSegmentedPoints(
+      trkSegs.map((m) => m.group(1) ?? ''),
+      _trkptTagPattern,
+    );
   }
 
-  final points = <({double lat, double lng, double? elevation, DateTime? timestamp, int? cadence})>[];
+  final bareTrkPts = _trkptTagPattern.allMatches(xmlContent).toList();
+  if (bareTrkPts.isNotEmpty) {
+    return _extractPointsFromMatches(bareTrkPts, markFirstAsSegmentStart: false);
+  }
+
+  final rtes = _rteBlockPattern.allMatches(xmlContent).toList();
+  if (rtes.isNotEmpty) {
+    return _extractSegmentedPoints(
+      rtes.map((m) => m.group(1) ?? ''),
+      _rteptTagPattern,
+    );
+  }
+
+  return _extractPointsFromMatches(
+    _rteptTagPattern.allMatches(xmlContent),
+    markFirstAsSegmentStart: false,
+  );
+}
+
+List<_RawGpxPoint> _extractSegmentedPoints(
+  Iterable<String> segments,
+  RegExp pointPattern,
+) {
+  final points = <_RawGpxPoint>[];
+  var hasPreviousSegment = false;
+  for (final segment in segments) {
+    final segmentPoints = _extractPointsFromMatches(
+      pointPattern.allMatches(segment),
+      markFirstAsSegmentStart: hasPreviousSegment,
+    );
+    if (segmentPoints.isNotEmpty) {
+      points.addAll(segmentPoints);
+      hasPreviousSegment = true;
+    }
+  }
+  return points;
+}
+
+List<_RawGpxPoint> _extractPointsFromMatches(
+  Iterable<RegExpMatch> matches, {
+  required bool markFirstAsSegmentStart,
+}) {
+  final points = <_RawGpxPoint>[];
   for (final match in matches) {
     final attrs = match.group(1) ?? '';
     final body = match.group(2) ?? '';
@@ -169,6 +245,7 @@ List<({double lat, double lng, double? elevation, DateTime? timestamp, int? cade
       elevation: elevation != null && elevation.isFinite ? elevation : null,
       timestamp: timestamp,
       cadence: cadence,
+      isSegmentStart: markFirstAsSegmentStart && points.isEmpty,
     ));
   }
   return points;

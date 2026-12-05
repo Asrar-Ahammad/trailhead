@@ -904,16 +904,22 @@ class _TappableAvatarState extends State<_TappableAvatar> {
     final size = widget.size;
     final badgeSize = (size * 0.34).clamp(20.0, 28.0);
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: (_pressed && !reduceMotion) ? 0.94 : 1.0,
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeOut,
-        child: SizedBox(
+    return Semantics(
+      button: true,
+      label: 'Change profile photo',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: 'Change profile photo',
+        child: GestureDetector(
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: (_pressed && !reduceMotion) ? 0.94 : 1.0,
+            duration: const Duration(milliseconds: 100),
+            curve: Curves.easeOut,
+            child: SizedBox(
           width: size + 4,
           height: size + 4,
           child: Stack(
@@ -970,6 +976,8 @@ class _TappableAvatarState extends State<_TappableAvatar> {
             ],
           ),
         ),
+      ),
+    ),
       ),
     );
   }

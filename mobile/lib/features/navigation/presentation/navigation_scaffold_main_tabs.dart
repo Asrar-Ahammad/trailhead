@@ -269,11 +269,14 @@ class _MainScaffoldState extends State<MainScaffold>
                         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                         child: Center(
                           heightFactor: 1.0,
-                          child: SizedBox(
-                            height: 60,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.center,
+                            child: SizedBox(
+                              height: 60,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(999),
                                 child: BackdropFilter(
@@ -340,6 +343,7 @@ class _MainScaffoldState extends State<MainScaffold>
                                 },
                               ),
                             ],
+                              ),
                             ),
                           ),
                         ),

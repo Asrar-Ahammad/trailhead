@@ -82,7 +82,13 @@ class DataImportService {
       final shoesList = data['shoes'] as List<dynamic>? ?? [];
       for (final s in shoesList) {
         final clientShoeId = s['clientShoeId'] as String?;
-        final shoe = ShoeIsar()
+        final existing = (!request.overwrite && clientShoeId != null)
+            ? await isar.shoeIsars
+                .filter()
+                .clientShoeIdEqualTo(clientShoeId)
+                .findFirst()
+            : null;
+        final shoe = (existing ?? ShoeIsar())
           ..clientShoeId = clientShoeId
           ..name = s['name']
           ..brand = s['brand']
@@ -205,8 +211,12 @@ class DataImportService {
       // Import goals
       final goalsList = data['goals'] as List<dynamic>? ?? [];
       for (final g in goalsList) {
-        final goal = GoalIsar()
-          ..key = (g['key'] as String?) ?? 'user_goals'
+        final key = (g['key'] as String?) ?? 'user_goals';
+        final existing = !request.overwrite
+            ? await isar.goalIsars.filter().keyEqualTo(key).findFirst()
+            : null;
+        final goal = (existing ?? GoalIsar())
+          ..key = key
           ..dailyGoalMetric = (g['dailyGoalMetric'] as String?) ?? 'steps'
           ..dailyGoalTarget = (g['dailyGoalTarget'] as num?)?.toDouble() ?? 5000.0
           ..monthlyGoalMetric = (g['monthlyGoalMetric'] as String?) ?? 'steps'

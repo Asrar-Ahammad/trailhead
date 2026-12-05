@@ -57,6 +57,19 @@ class DataManagementPanel extends StatelessWidget {
                 endIndent: 16,
               ),
               SettingsRowTile(
+                icon: PhosphorIcons.mapTrifold,
+                title: 'Export GPX Routes',
+                subtitle: 'Save all completed GPS runs as GPX files.',
+                colors: colors,
+                onTap: busy ? null : () => _startExportRoutes(context),
+              ),
+              Divider(
+                color: colors.border.withValues(alpha: 0.4),
+                height: 1,
+                indent: 58,
+                endIndent: 16,
+              ),
+              SettingsRowTile(
                 icon: PhosphorIcons.downloadSimple,
                 title: 'Import Data',
                 subtitle: 'Restore from a backup file (overwrites current data).',
@@ -75,6 +88,11 @@ class DataManagementPanel extends StatelessWidget {
     context.read<DataManagementBloc>().add(
       const ExportBackup(BackupDestination.downloads),
     );
+  }
+
+  void _startExportRoutes(BuildContext context) {
+    context.read<HapticsCubit>().lightImpact();
+    context.read<DataManagementBloc>().add(const ExportRoutes());
   }
 
   Future<void> _chooseBackup(BuildContext context) async {

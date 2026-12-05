@@ -2,9 +2,9 @@ import 'widgets/run_tracking_widget_location_button.dart';
 import 'widgets/run_tracking_widget_stop_sheet.dart';
 import 'widgets/run_tracking_widget_actions.dart';
 import 'widgets/run_tracking_widget_live_stats.dart';
+import 'widgets/run_tracking_widget_spring_bottom_inset.dart';
 import '../state_management/run_tracking_bloc_workout_actions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -141,7 +141,7 @@ class ActiveRunScreen extends StatelessWidget {
                 Expanded(
                   child: Align(
                     alignment: Alignment.bottomCenter,
-                    child: _SpringBottomInset(
+                    child: SpringBottomInset(
                       bottomPadding: bottomPadding,
                       child: SingleChildScrollView(
                         reverse: true,
@@ -248,83 +248,5 @@ class ActiveRunScreen extends StatelessWidget {
       audio.playPauseResume();
       notifier.resumeRun();
     }
-  }
-}
-
-class _SpringBottomInset extends StatefulWidget {
-  const _SpringBottomInset({
-    required this.bottomPadding,
-    required this.child,
-  });
-
-  final double bottomPadding;
-  final Widget child;
-
-  @override
-  State<_SpringBottomInset> createState() => _SpringBottomInsetState();
-}
-
-class _SpringBottomInsetState extends State<_SpringBottomInset>
-    with SingleTickerProviderStateMixin {
-  // Matches MainScaffold's critically damped spring (dampingRatio: 1.0, response: 0.35s).
-  static final _spring = SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 322.0,
-    ratio: 1.0,
-  );
-
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController.unbounded(
-      vsync: this,
-      value: widget.bottomPadding,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _SpringBottomInset oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if ((oldWidget.bottomPadding - widget.bottomPadding).abs() > 0.5) {
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _controller.animateTo(
-          widget.bottomPadding,
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-        );
-      } else {
-        _controller.animateWith(
-          SpringSimulation(
-            _spring,
-            _controller.value,
-            widget.bottomPadding,
-            _controller.velocity,
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final bottom = _controller.value < 0 ? 0.0 : _controller.value;
-        return Padding(
-          padding: EdgeInsets.only(bottom: bottom),
-          child: child,
-        );
-      },
-      child: widget.child,
-    );
   }
 }

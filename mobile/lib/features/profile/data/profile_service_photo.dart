@@ -28,10 +28,17 @@ class ProfilePhotoService {
   Future<void> deleteIfOwned(String? path) async {
     if (path == null || path.isEmpty) return;
     try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final photosDir = Directory(p.join(docsDir.path, 'profile_photos'));
+      if (!await photosDir.exists()) return;
+      final photosDirPath = p.canonicalize(
+        await photosDir.resolveSymbolicLinks(),
+      );
       final file = File(path);
-      if (await file.exists()) {
-        await file.delete();
-      }
+      if (!await file.exists()) return;
+      final resolvedTarget = await file.resolveSymbolicLinks();
+      if (!p.isWithin(photosDirPath, p.canonicalize(resolvedTarget))) return;
+      await file.delete();
     } catch (_) {}
   }
 }

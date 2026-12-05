@@ -12,6 +12,13 @@ class ProfilePhotoRepositoryImpl implements ProfilePhotoRepository {
 
   final SharedPreferences _preferences;
   final ProfilePhotoService _service;
+  Future<void> _pending = Future.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final next = _pending.then((_) => action());
+    _pending = next.then((_) {}, onError: (_) {});
+    return next;
+  }
 
   @override
   String? readPhotoPath() {
@@ -22,7 +29,7 @@ class ProfilePhotoRepositoryImpl implements ProfilePhotoRepository {
   }
 
   @override
-  Future<String> savePhoto(String sourcePath) async {
+  Future<String> savePhoto(String sourcePath) => _serialized(() async {
     final previous = _preferences.getString(preferenceKey);
     final savedPath = await _service.persistPhoto(sourcePath);
     await _preferences.setString(preferenceKey, savedPath);
@@ -30,12 +37,12 @@ class ProfilePhotoRepositoryImpl implements ProfilePhotoRepository {
       await _service.deleteIfOwned(previous);
     }
     return savedPath;
-  }
+  });
 
   @override
-  Future<void> clearPhoto() async {
+  Future<void> clearPhoto() => _serialized(() async {
     final previous = _preferences.getString(preferenceKey);
     await _preferences.remove(preferenceKey);
     await _service.deleteIfOwned(previous);
-  }
+  });
 }

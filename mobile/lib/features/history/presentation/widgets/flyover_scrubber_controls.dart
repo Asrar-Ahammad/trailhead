@@ -199,29 +199,35 @@ class _FlyoverScrubberControlsState extends State<FlyoverScrubberControls> {
                               colors: retroColors,
                             ),
                             const SizedBox(width: 6),
-                            _TactilePress(
-                              onTap: () {
-                                context.read<HapticsCubit>().lightImpact();
-                                widget.controller.restart();
-                              },
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: retroColors.surfaceRaised.withValues(
-                                    alpha: 0.72,
-                                  ),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: retroColors.border.withValues(
-                                      alpha: 0.4,
+                            Semantics(
+                              button: true,
+                              label: 'Restart playback',
+                              child: Tooltip(
+                                message: 'Restart playback',
+                                child: _TactilePress(
+                                  onTap: () {
+                                    context.read<HapticsCubit>().lightImpact();
+                                    widget.controller.restart();
+                                  },
+                                  child: Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: retroColors.surfaceRaised
+                                          .withValues(alpha: 0.72),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: retroColors.border.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      PhosphorIcons.arrowCounterClockwise,
+                                      color: retroColors.textSecondary,
+                                      size: 16,
                                     ),
                                   ),
-                                ),
-                                child: Icon(
-                                  PhosphorIcons.arrowCounterClockwise,
-                                  color: retroColors.textSecondary,
-                                  size: 16,
                                 ),
                               ),
                             ),

@@ -29,6 +29,7 @@ import '../state_management/home_bloc_dashboard.dart';
 import 'widgets/home_widget_coach_card.dart';
 import 'widgets/home_widget_distance_chart.dart';
 import 'widgets/home_widget_fade_in.dart';
+import 'widgets/home_widget_tactile_press.dart';
 import 'widgets/home_widget_weather_details.dart';
 import 'widgets/home_widget_weekly_summary.dart';
 
@@ -231,7 +232,7 @@ class _HomeDashboard extends StatelessWidget {
           constraints: BoxConstraints(
             maxWidth: MediaQuery.sizeOf(context).width * 0.42,
           ),
-          child: _HomeTactilePress(
+          child: HomeTactilePress(
             pressedScale: 0.94,
             onTap: () {
               context.read<HapticsCubit>().lightImpact();
@@ -359,7 +360,7 @@ class _HomeDashboard extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         HomeFadeIn(
           delayMs: 90,
-          child: _HomeTactilePress(
+          child: HomeTactilePress(
             pressedScale: 0.97,
             onTap: () {
               context.read<HapticsCubit>().mediumImpact();
@@ -464,7 +465,7 @@ class _HomeDashboard extends StatelessWidget {
             ),
           ),
         ),
-        _HomeTactilePress(
+        HomeTactilePress(
           pressedScale: 0.985,
           onTap: () {
             context.read<HapticsCubit>().lightImpact();
@@ -541,43 +542,6 @@ class _HomeDashboard extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _HomeTactilePress extends StatefulWidget {
-  const _HomeTactilePress({
-    required this.onTap,
-    required this.child,
-    this.pressedScale = 0.97,
-  });
-
-  final VoidCallback onTap;
-  final Widget child;
-  final double pressedScale;
-
-  @override
-  State<_HomeTactilePress> createState() => _HomeTactilePressState();
-}
-
-class _HomeTactilePressState extends State<_HomeTactilePress> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: (_pressed && !reduceMotion) ? widget.pressedScale : 1.0,
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeOut,
-        child: widget.child,
-      ),
     );
   }
 }

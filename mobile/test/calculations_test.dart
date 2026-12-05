@@ -75,6 +75,16 @@ void main() {
         isTrue,
       );
 
+      // Rejects small drift when accuracy is noisy (20-30 m)
+      expect(
+        TrackingCalcs.confirmsRoutePoint(
+          distanceM: 4.5,
+          elapsedSeconds: 2,
+          accuracyM: 25,
+        ),
+        isFalse,
+      );
+
       // Still rejects GPS jumps (> 12 m/s)
       expect(
         TrackingCalcs.confirmsRoutePoint(
