@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="roundedClip">
+      <rect width="1024" height="1024" rx="220" ry="220"/>
+    </clipPath>
+
+    <!-- Orange-red glow halo around the arrow -->
+    <filter id="arrowGlow" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="28" result="blur"/>
+      <feColorMatrix in="blur" type="matrix"
+        values="1.5 0   0   0  0.3
+                0   0.1 0   0  0
+                0   0   0   0  0
+                0   0   0   2  0" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Subtle dark-red radial behind center of arrow -->
+    <radialGradient id="bgGlow" cx="62%" cy="40%" r="42%">
+      <stop offset="0%"   stop-color="#7a1200" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#111111" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- App icon background -->
+  <rect width="1024" height="1024" rx="220" ry="220" fill="#111111"/>
+  <!-- Warm center glow on background -->
+  <rect width="1024" height="1024" rx="220" ry="220" fill="url(#bgGlow)"/>
+
+  <!--
+    Trending-up arrow — thick filled shape.
+    Bottom-left sharp tail → zigzag middle → broad triangular arrowhead top-right.
+    Thickness ~90-100px equivalent at 1024 canvas.
+  -->
+  <g clip-path="url(#roundedClip)" filter="url(#arrowGlow)">
+    <path
+      fill="#FF3A18"
+      d="
+        M 118 870
+        C 148 840, 196 800, 248 762
+        C 296 726, 324 694, 348 660
+        C 372 626, 386 596, 400 575
+        C 418 548, 440 532, 464 538
+        C 488 544, 502 572, 520 602
+        C 540 634, 562 658, 592 652
+        C 620 646, 638 620, 662 590
+        C 704 540, 754 480, 814 416
+        C 855 371, 893 330, 928 294
+
+        L 848 326
+        C 824 336, 800 316, 806 292
+        L 848 142
+        C 854 120, 876 112, 892 126
+        L 998 234
+        C 1012 248, 1006 272, 988 280
+        L 908 312
+
+        C 870 350, 830 394, 788 440
+        C 726 508, 672 572, 626 626
+        C 600 657, 580 684, 548 696
+        C 512 710, 478 692, 456 658
+        C 438 630, 424 602, 406 596
+        C 388 590, 372 606, 352 634
+        C 328 662, 302 696, 256 732
+        C 206 770, 162 808, 130 840
+        Z
+      "
+    />
+  </g>
+</svg>
