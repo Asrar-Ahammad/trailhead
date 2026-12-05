@@ -58,17 +58,22 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FlutterForegroundTask.initCommunicationPort();
 
-  // Initialize Isar
+  // Initialize Isar (reuse existing instance if process was kept alive by foreground service)
   final dir = await getApplicationDocumentsDirectory();
-  final isar = await Isar.open([
-    RunIsarSchema,
-    RunPointIsarSchema,
-    ShoeIsarSchema,
-    DailyStepsIsarSchema,
-    PersonalRecordIsarSchema,
-    WeeklyReportIsarSchema,
-    GoalIsarSchema,
-  ], directory: dir.path);
+  final isar = Isar.getInstance() ??
+      await Isar.open(
+        [
+          RunIsarSchema,
+          RunPointIsarSchema,
+          ShoeIsarSchema,
+          DailyStepsIsarSchema,
+          PersonalRecordIsarSchema,
+          WeeklyReportIsarSchema,
+          GoalIsarSchema,
+        ],
+        directory: dir.path,
+        inspector: false,
+      );
 
   final prefs = await SharedPreferences.getInstance();
   final savedTheme = prefs.getString('themeMode');
@@ -86,7 +91,9 @@ void main() async {
   );
 
   try {
-    await getIt<NotificationsRepository>().initialize();
+    await getIt<NotificationsRepository>().initialize().timeout(
+      const Duration(seconds: 4),
+    );
   } catch (error, stackTrace) {
     debugPrint('Notification initialization error: $error\n$stackTrace');
   }

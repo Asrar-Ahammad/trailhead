@@ -4,9 +4,9 @@ import 'widgets/run_tracking_widget_actions.dart';
 import 'widgets/run_tracking_widget_live_stats.dart';
 import '../state_management/run_tracking_bloc_workout_actions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
-import 'dart:ui';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import '../application/run_format_utils.dart';
@@ -54,6 +54,11 @@ class ActiveRunScreen extends StatelessWidget {
   Widget _buildActiveRun(BuildContext context) {
     final trackerState = context.watch<RunTrackerCubit>().state;
     final colors = Theme.of(context).extension<AppColors>()!;
+    final mediaQuery = MediaQuery.of(context);
+    final isRunning = trackerState.status == 'running';
+    final bottomPadding = isRunning
+        ? mediaQuery.viewPadding.bottom + 16.0
+        : mediaQuery.padding.bottom;
 
     if (!trackerState.permissionsChecked) {
       return const SizedBox.shrink();
@@ -81,6 +86,7 @@ class ActiveRunScreen extends StatelessWidget {
 
           // Floating Elements overlay
           SafeArea(
+            bottom: false,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -135,31 +141,34 @@ class ActiveRunScreen extends StatelessWidget {
                 Expanded(
                   child: Align(
                     alignment: Alignment.bottomCenter,
-                    child: SingleChildScrollView(
-                      reverse: true,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Location Button
-                          RunLocationButton(colors: colors),
-                          RunLiveStats(
-                            trackerState: trackerState,
-                            colors: colors,
-                          ),
-                          const SizedBox(height: 16),
-                          RunActionControls(
-                            trackerState: trackerState,
-                            colors: colors,
-                            onStop: () {
-                              context.read<RunTrackerCubit>().pauseRun();
-                              _showStopSheet(
-                                context,
-                                colors,
-                                trackerState.activityType,
-                              );
-                            },
-                          ),
-                        ],
+                    child: _SpringBottomInset(
+                      bottomPadding: bottomPadding,
+                      child: SingleChildScrollView(
+                        reverse: true,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Location Button
+                            RunLocationButton(colors: colors),
+                            RunLiveStats(
+                              trackerState: trackerState,
+                              colors: colors,
+                            ),
+                            const SizedBox(height: 16),
+                            RunActionControls(
+                              trackerState: trackerState,
+                              colors: colors,
+                              onStop: () {
+                                context.read<RunTrackerCubit>().pauseRun();
+                                _showStopSheet(
+                                  context,
+                                  colors,
+                                  trackerState.activityType,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -239,5 +248,83 @@ class ActiveRunScreen extends StatelessWidget {
       audio.playPauseResume();
       notifier.resumeRun();
     }
+  }
+}
+
+class _SpringBottomInset extends StatefulWidget {
+  const _SpringBottomInset({
+    required this.bottomPadding,
+    required this.child,
+  });
+
+  final double bottomPadding;
+  final Widget child;
+
+  @override
+  State<_SpringBottomInset> createState() => _SpringBottomInsetState();
+}
+
+class _SpringBottomInsetState extends State<_SpringBottomInset>
+    with SingleTickerProviderStateMixin {
+  // Matches MainScaffold's critically damped spring (dampingRatio: 1.0, response: 0.35s).
+  static final _spring = SpringDescription.withDampingRatio(
+    mass: 1.0,
+    stiffness: 322.0,
+    ratio: 1.0,
+  );
+
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController.unbounded(
+      vsync: this,
+      value: widget.bottomPadding,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _SpringBottomInset oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((oldWidget.bottomPadding - widget.bottomPadding).abs() > 0.5) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.animateTo(
+          widget.bottomPadding,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      } else {
+        _controller.animateWith(
+          SpringSimulation(
+            _spring,
+            _controller.value,
+            widget.bottomPadding,
+            _controller.velocity,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final bottom = _controller.value < 0 ? 0.0 : _controller.value;
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottom),
+          child: child,
+        );
+      },
+      child: widget.child,
+    );
   }
 }

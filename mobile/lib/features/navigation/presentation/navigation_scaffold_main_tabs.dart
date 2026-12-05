@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:trailhead_mobile/shared/state_management/global/navigation_cubit_main_tab.dart';
@@ -24,16 +25,55 @@ class MainScaffold extends StatefulWidget {
   State<MainScaffold> createState() => _MainScaffoldState();
 }
 
-class _MainScaffoldState extends State<MainScaffold> {
+class _MainScaffoldState extends State<MainScaffold>
+    with SingleTickerProviderStateMixin {
+  // Apple-style critically damped spring (dampingRatio: 1.0, response: 0.35s).
+  static final _navBarSpring = SpringDescription.withDampingRatio(
+    mass: 1.0,
+    stiffness: 322.0,
+    ratio: 1.0,
+  );
+
   bool _isAtBottom = false;
   final _confirmExit = ConfirmAppExit();
   OverlayEntry? _toastEntry;
   Timer? _toastTimer;
+  late final AnimationController _navBarController;
+  bool _lastHideNavBar = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _navBarController = AnimationController.unbounded(vsync: this, value: 1.0);
+  }
 
   @override
   void dispose() {
+    _navBarController.dispose();
     _removeExitToast();
     super.dispose();
+  }
+
+  void _syncNavBarVisibility(bool hideNavBar, bool reduceMotion) {
+    if (hideNavBar == _lastHideNavBar) return;
+    _lastHideNavBar = hideNavBar;
+    final target = hideNavBar ? 0.0 : 1.0;
+    if (reduceMotion) {
+      _navBarController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+      return;
+    }
+    _navBarController.animateWith(
+      SpringSimulation(
+        _navBarSpring,
+        _navBarController.value,
+        target,
+        _navBarController.velocity,
+      ),
+    );
   }
 
   void _removeExitToast() {
@@ -88,7 +128,7 @@ class _MainScaffoldState extends State<MainScaffold> {
   Widget build(BuildContext context) {
     final tab = context.watch<NavigationCubit>().state;
     final isRunning = context.select(
-      (RunTrackerCubit tracker) => tracker.state.status != 'idle',
+      (RunTrackerCubit tracker) => tracker.state.status == 'running',
     );
     final retroColors = Theme.of(context).extension<AppColors>()!;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
@@ -134,24 +174,36 @@ class _MainScaffoldState extends State<MainScaffold> {
               children: const [HomeScreen(), ActiveRunScreen(), YouScreen()],
             ),
           ),
-          bottomNavigationBar: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 400),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, animation) => SizeTransition(
-              sizeFactor: animation,
-              axisAlignment: -1.0, // Expand/collapse from top
-              child: child,
-            ),
-            child: (isRunning && tab == MainTab.record)
-                ? const SizedBox(
-                    key: ValueKey('empty_nav'),
-                    width: double.infinity,
-                    height: 0,
-                  )
-                : AnimatedContainer(
+          bottomNavigationBar: () {
+            final hideNavBar = isRunning && tab == MainTab.record;
+            final reduceMotion = MediaQuery.disableAnimationsOf(context);
+            _syncNavBarVisibility(hideNavBar, reduceMotion);
+
+            return IgnorePointer(
+              ignoring: hideNavBar,
+              child: AnimatedBuilder(
+                animation: _navBarController,
+                builder: (context, child) {
+                  final progress = _navBarController.value.clamp(0.0, 1.0);
+                  final opacity = progress;
+                  final dy = reduceMotion ? 0.0 : (1.0 - progress) * 1.25;
+                  final scale = reduceMotion ? 1.0 : 0.94 + (0.06 * progress);
+
+                  return FractionalTranslation(
+                    translation: Offset(0, dy),
+                    child: Transform.scale(
+                      scale: scale,
+                      alignment: Alignment.bottomCenter,
+                      child: Opacity(
+                        opacity: opacity,
+                        child: child,
+                      ),
+                    ),
+                  );
+                },
+                child: RepaintBoundary(
+                  child: AnimatedContainer(
                     duration: const Duration(milliseconds: 250),
-                    key: const ValueKey('nav_bar'),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.bottomCenter,
@@ -159,47 +211,53 @@ class _MainScaffoldState extends State<MainScaffold> {
                         colors: [
                           (_isAtBottom || tab == MainTab.record)
                               ? Colors.transparent
-                              : Colors.black.withValues(alpha: gradientOpacity),
+                              : Colors.black.withValues(
+                                  alpha: gradientOpacity,
+                                ),
                           Colors.transparent,
                         ],
                       ),
                     ),
                     child: SafeArea(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(72, 0, 72, 24),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(32),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: 20.0,
-                              sigmaY: 20.0,
-                            ),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: retroColors.surface.withValues(
-                                  alpha: isDarkMode ? 0.35 : 0.45,
-                                ),
-                                borderRadius: BorderRadius.circular(32),
-                                border: Border.all(
-                                  color: retroColors.border.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                  width: 1,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: retroColors.border.withValues(
-                                      alpha: 0.12,
-                                    ),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 8),
-                                  ),
-                                ],
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        child: Center(
+                          heightFactor: 1.0,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(
+                                sigmaX: 20.0,
+                                sigmaY: 20.0,
                               ),
-                              child: NavigationTabBar(
-                                selectedTab: tab,
-                                colors: retroColors,
-                                onTap: _selectTab,
+                              child: Container(
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  color: retroColors.surface.withValues(
+                                    alpha: isDarkMode ? 0.88 : 0.92,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: retroColors.border.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                    width: 1,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: isDarkMode ? 0.35 : 0.14,
+                                      ),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                child: NavigationTabBar(
+                                  selectedTab: tab,
+                                  colors: retroColors,
+                                  onTap: _selectTab,
+                                ),
                               ),
                             ),
                           ),
@@ -207,7 +265,10 @@ class _MainScaffoldState extends State<MainScaffold> {
                       ),
                     ),
                   ),
-          ),
+                ),
+              ),
+            );
+          }(),
         ),
       ),
     );

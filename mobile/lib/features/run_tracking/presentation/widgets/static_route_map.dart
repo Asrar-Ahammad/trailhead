@@ -191,6 +191,8 @@ class StaticRouteMap extends StatelessWidget {
                   points: renderPoints,
                   strokeWidth: 3.5,
                   color: colors.accent,
+                  strokeCap: StrokeCap.round,
+                  strokeJoin: StrokeJoin.round,
                 ),
               ],
             ),

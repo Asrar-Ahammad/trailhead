@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:file_picker/file_picker.dart';
 import '../state_management/you_bloc_activity_actions.dart';
 import '../../../shared/state_management/async_value.dart';
 import '../../../shared/state_management/global/history_cubit_activities.dart';
@@ -37,6 +38,7 @@ class _YouContent extends StatefulWidget {
 class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   int _lastSoundIndex = 0;
+  int _currentTabIndex = 0;
 
   @override
   void initState() {
@@ -46,6 +48,14 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
     // This fires the sound the instant the swipe crosses the 50% midpoint
     // (animation.value.round() changes) — same responsiveness as a tap.
     _tabController.animation!.addListener(_onAnimationChanged);
+    _tabController.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (_tabController.index == _currentTabIndex) return;
+    setState(() {
+      _currentTabIndex = _tabController.index;
+    });
   }
 
   void _onAnimationChanged() {
@@ -75,6 +85,7 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.animation!.removeListener(_onAnimationChanged);
     _tabController.dispose();
     super.dispose();
@@ -88,24 +99,92 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
     final historyAsync = context.watch<HistoryActivitiesCubit>().state;
     final prsAsync = context.watch<StatsRecordsCubit>().state;
 
-    final selectedIds = context.watch<YouBloc>().state.selected;
-    final isDeleting = context.watch<YouBloc>().state.deleting;
+    final youState = context.watch<YouBloc>().state;
+    final selectedIds = youState.selected;
+    final isDeleting = youState.deleting;
+    final isImporting = youState.importing;
 
     return BlocListener<YouBloc, YouState>(
       listener: (context, state) {
         if (state.error case final error?) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+        } else if (state.importMessage case final message?) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
         }
       },
-      child: _buildScreen(context, retroColors, isDarkMode, historyAsync, prsAsync, selectedIds, isDeleting),
+      child: _buildScreen(
+        context,
+        retroColors,
+        isDarkMode,
+        historyAsync,
+        prsAsync,
+        selectedIds,
+        isDeleting,
+        isImporting,
+      ),
     );
   }
 
-  Widget _buildScreen(BuildContext context, AppColors retroColors, bool isDarkMode,
-      AsyncValue<List<RunIsar>> historyAsync, AsyncValue<RecordGroup> prsAsync, Set<int> selectedIds, bool isDeleting) {
+  Future<void> _pickAndImportGpxFiles(BuildContext context) async {
+    context.read<HapticsCubit>().mediumImpact();
+    context.read<AudioCubit>().playButtonTap();
+    try {
+      final selection = await FilePicker.pickFiles(
+        type: FileType.any,
+        allowMultiple: true,
+      );
+      if (selection == null || !context.mounted) return;
+      final paths = selection.files
+          .map((file) => file.path)
+          .whereType<String>()
+          .toList(growable: false);
+      if (paths.isEmpty) return;
+      context.read<YouBloc>().add(ImportGpxActivitiesEvent(paths));
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open GPX files: $error')),
+        );
+      }
+    }
+  }
+
+  Widget _buildScreen(
+    BuildContext context,
+    AppColors retroColors,
+    bool isDarkMode,
+    AsyncValue<List<RunIsar>> historyAsync,
+    AsyncValue<RecordGroup> prsAsync,
+    Set<int> selectedIds,
+    bool isDeleting,
+    bool isImporting,
+  ) {
     return Scaffold(
         backgroundColor: retroColors.background,
         extendBodyBehindAppBar: true,
+        floatingActionButton: _currentTabIndex == 0 && selectedIds.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 120.0, right: 8.0),
+                child: FloatingActionButton(
+                  heroTag: 'import_gpx_fab',
+                  tooltip: 'Import GPX activity files',
+                  elevation: 0,
+                  highlightElevation: 0,
+                  onPressed: isImporting ? null : () => _pickAndImportGpxFiles(context),
+                  backgroundColor: retroColors.accent,
+                  child: isImporting
+                      ? SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            color: retroColors.background,
+                            strokeWidth: 2.5,
+                          ),
+                        )
+                      : Icon(PhosphorIcons.upload, color: retroColors.background),
+                ),
+              )
+            : null,
         appBar: selectedIds.isNotEmpty
             ? AppBar(
                 title: Text('${selectedIds.length} Selected', style: AppTextStyles.title(color: retroColors.textPrimary)),

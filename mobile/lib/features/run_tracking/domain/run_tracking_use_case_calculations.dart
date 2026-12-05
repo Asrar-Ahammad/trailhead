@@ -31,6 +31,44 @@ class TrackingCalcs {
       ) &&
       !isGpsJump(distanceM, elapsedSeconds, accuracyM);
 
+  /// Once movement is underway, accept finer-grained GPS points (4 m, or 2.5 m
+  /// on turns >= 20 degrees) so corners and turnings are plotted accurately.
+  static bool confirmsRoutePoint({
+    required double distanceM,
+    required double elapsedSeconds,
+    required double accuracyM,
+    double? bearingChangeDeg,
+  }) {
+    if (elapsedSeconds <= 0 || !usableGpsAccuracy(accuracyM)) return false;
+    if (isGpsJump(distanceM, elapsedSeconds, accuracyM)) return false;
+    final minDistance =
+        (bearingChangeDeg != null && bearingChangeDeg.abs() >= 20.0)
+        ? 2.5
+        : minimumGpsDistanceM;
+    return distanceM.isFinite && distanceM >= minDistance;
+  }
+
+  /// Computes the bearing in degrees (0..360) between two coordinates.
+  static double calculateBearing(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    final phi1 = lat1 * pi / 180.0;
+    final phi2 = lat2 * pi / 180.0;
+    final dLambda = (lon2 - lon1) * pi / 180.0;
+    final y = sin(dLambda) * cos(phi2);
+    final x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLambda);
+    return (atan2(y, x) * 180.0 / pi + 360.0) % 360.0;
+  }
+
+  /// Smallest signed angle difference in degrees (-180..180) between bearings.
+  static double bearingDelta(double bearingA, double bearingB) {
+    final diff = (bearingB - bearingA + 540.0) % 360.0 - 180.0;
+    return diff;
+  }
+
   /// Computes the distance between two points in meters using the Haversine formula.
   static double calculateDistance(
     double lat1,
