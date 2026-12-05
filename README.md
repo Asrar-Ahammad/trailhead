@@ -1,37 +1,105 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Trailhead
+
+An offline-first Flutter running, walking, and daily activity tracker built with Clean Architecture, BLoC/Cubit state management, and local Isar persistence.
+
+> **Current Version:** `1.1.0+2` (`mobile/pubspec.yaml`)
+
+## Features
+
+- **Live Run & Walk Tracking**
+  - Background GPS tracking with `geolocator` and `flutter_foreground_task`, pace/split calculations, cadence, stride length, GAP (Grade Adjusted Pace), elevation gain, and calorie estimation.
+  - Daily step counter and hourly step breakdown using device `pedometer` sensors.
+  - Tactile audio cues, haptics, and voice/TTS feedback during workouts.
+- **Activity History & 3D Route Flyover**
+  - Detailed run breakdowns with interactive route maps (`flutter_map`), split tables, biometric/metric charts (`fl_chart`), and custom shareable activity cards (with subject segmentation via `google_mlkit_subject_segmentation`).
+  - **3D Route Flyover** replay with scrubber controls, live telemetry HUD, and video export (`flutter_quick_video_encoder`).
+- **GPX Import & Full Data Backup**
+  - Import external `.gpx` tracks/routes (`<trkpt>` / `<rtept>`, including namespace-prefixed tags and segmented `<trkseg>` tracks) directly into activity history.
+  - Bulk export completed GPS runs to GPX files, plus full JSON backup & restore (overwrite or merge mode) for runs, points, shoes, shoe photos, goals, personal records, weekly reports, steps, preferences, and profile photo.
+- **Goals, Stats & Predictions**
+  - Daily and monthly distance/step goals, personal records, weekly reports, and race/performance predictions.
+- **Weather-Adjusted Pacing & AI Coach**
+  - Weather conditions and temperature-adjusted pace guidance, plus an AI coach and conversational chat assistant.
+- **Shoe Rotation & Customization**
+  - Track mileage per running shoe with local photo support, light/dark themes, km/mi unit switching, and notification reminders.
+
+## Tech Stack
+
+- **Framework:** Flutter (Dart SDK `^3.11.4`)
+- **Architecture:** Clean Architecture (`domain` / `data` / `presentation` + feature-scoped `state_management`)
+- **State Management & DI:** `flutter_bloc` (Bloc & Cubit) + `get_it` (modular DI under `mobile/lib/core/di/`)
+- **Local Persistence:** `isar` (`isar_flutter_libs`, `isar_generator`) + `shared_preferences`
+- **Maps & Location:** `flutter_map`, `flutter_map_cache`, `latlong2`, `geolocator`, `flutter_foreground_task`, `pedometer`
+- **Media, Charts & Export:** `fl_chart`, `flutter_quick_video_encoder`, `google_mlkit_subject_segmentation`, `image_picker`, `file_picker`, `share_plus`, `audioplayers`, `flutter_tts`, `speech_to_text`
+- **Networking & UI:** `dio`, `google_fonts`, `phosphoricons_flutter`, `flutter_local_notifications`
+
+## Project Structure
+
+```text
+trailhead/
+├── README.md
+└── mobile/
+    ├── assets/
+    │   ├── images/
+    │   └── sounds/
+    ├── lib/
+    │   ├── main.dart
+    │   ├── core/
+    │   │   └── di/                  # Modular GetIt dependency registration
+    │   ├── shared/
+    │   │   ├── files/
+    │   │   ├── navigation/
+    │   │   ├── state_management/    # App-wide global Cubits (theme, units, audio, haptics, profile, live run)
+    │   │   ├── theme/               # AppColors, AppTextStyles, AppSpacing, AppThemes
+    │   │   └── widgets/             # Reusable app-wide UI primitives
+    │   └── features/
+    │       ├── ai/
+    │       ├── audio/
+    │       ├── auth/
+    │       ├── chat/
+    │       ├── data_management/     # JSON backup/restore & bulk GPX export
+    │       ├── goals/
+    │       ├── haptics/
+    │       ├── history/             # Run detail, charts, splits, 3D flyover & video export
+    │       ├── home/                # Home dashboard & daily/weekly summaries
+    │       ├── navigation/          # Floating pill navigation scaffold
+    │       ├── notifications/
+    │       ├── onboarding/
+    │       ├── predictions/
+    │       ├── profile/             # Settings, profile photo, preferences
+    │       ├── run_tracking/        # Live GPS/pedometer workout tracking & calculations
+    │       ├── shoes/               # Shoe rotation & mileage tracking
+    │       ├── stats/               # Personal records, weekly reports, AI coach
+    │       ├── sync/
+    │       ├── weather/             # Weather-adjusted pacing
+    │       └── you/                 # User hub & GPX activity import
+    └── test/                        # Unit & characterization tests
+```
 
 ## Getting Started
 
-First, run the development server:
+1. **Install dependencies**
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+   ```bash
+   cd mobile
+   flutter pub get
+   ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. **Generate Isar models (if modifying `*Isar` schemas)**
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+   ```bash
+   dart run build_runner build --delete-conflicting-outputs
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+3. **Run the app**
 
-## Learn More
+   ```bash
+   flutter run
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+4. **Analyze & run tests**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# trailhead
+   ```bash
+   flutter analyze
+   flutter test
+   ```
