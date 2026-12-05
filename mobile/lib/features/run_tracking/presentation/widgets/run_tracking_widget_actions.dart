@@ -294,6 +294,7 @@ class RunActionControlsState extends State<RunActionControls> {
     final isRun = trackerState.activityType == 'run';
 
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
@@ -337,11 +338,13 @@ class RunActionControlsState extends State<RunActionControls> {
                 ],
                 if (!isIdle) const SizedBox(height: 12),
 
-                Wrap(
-                  alignment: WrapAlignment.spaceEvenly,
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  spacing: 6,
-                  runSpacing: 12,
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceEvenly,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 6,
+                    runSpacing: 12,
                   children: [
                     // Left Action (Activity Toggle or Stop)
                     _CircularAction(
@@ -439,6 +442,7 @@ class RunActionControlsState extends State<RunActionControls> {
                       },
                     ),
                   ],
+                ),
                 ),
               ],
             ),

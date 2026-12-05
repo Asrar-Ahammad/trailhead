@@ -9,6 +9,7 @@ typedef YouState = ({
   Set<int> selected,
   bool deleting,
   bool importing,
+  int tabIndex,
   RecordsMode mode,
   String? error,
   String? importMessage,
@@ -36,6 +37,11 @@ final class ChangeRecordsMode extends YouEvent {
   final RecordsMode mode;
 }
 
+final class ChangeYouTab extends YouEvent {
+  const ChangeYouTab(this.index);
+  final int index;
+}
+
 final class ImportGpxActivitiesEvent extends YouEvent {
   const ImportGpxActivitiesEvent(this.paths);
   final List<String> paths;
@@ -47,6 +53,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
         selected: const {},
         deleting: false,
         importing: false,
+        tabIndex: 0,
         mode: RecordsMode.bestEffort,
         error: null,
         importMessage: null,
@@ -57,7 +64,21 @@ class YouBloc extends Bloc<YouEvent, YouState> {
           selected: state.selected,
           deleting: state.deleting,
           importing: state.importing,
+          tabIndex: state.tabIndex,
           mode: event.mode,
+          error: null,
+          importMessage: null,
+        ));
+        return;
+      }
+      if (event is ChangeYouTab) {
+        if (event.index == state.tabIndex) return;
+        emit((
+          selected: state.selected,
+          deleting: state.deleting,
+          importing: state.importing,
+          tabIndex: event.index,
+          mode: state.mode,
           error: null,
           importMessage: null,
         ));
@@ -72,6 +93,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
             selected: Set.unmodifiable(selected),
             deleting: false,
             importing: false,
+            tabIndex: state.tabIndex,
             mode: state.mode,
             error: null,
             importMessage: null,
@@ -81,6 +103,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
             selected: const {},
             deleting: false,
             importing: false,
+            tabIndex: state.tabIndex,
             mode: state.mode,
             error: null,
             importMessage: null,
@@ -92,6 +115,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
             selected: selected,
             deleting: true,
             importing: false,
+            tabIndex: state.tabIndex,
             mode: state.mode,
             error: null,
             importMessage: null,
@@ -102,6 +126,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
               selected: const {},
               deleting: false,
               importing: false,
+              tabIndex: state.tabIndex,
               mode: state.mode,
               error: null,
               importMessage: null,
@@ -111,6 +136,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
               selected: selected,
               deleting: false,
               importing: false,
+              tabIndex: state.tabIndex,
               mode: state.mode,
               error: 'Could not delete activities.',
               importMessage: null,
@@ -122,6 +148,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
             selected: state.selected,
             deleting: false,
             importing: true,
+            tabIndex: state.tabIndex,
             mode: state.mode,
             error: null,
             importMessage: null,
@@ -133,6 +160,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
                 selected: state.selected,
                 deleting: false,
                 importing: false,
+                tabIndex: state.tabIndex,
                 mode: state.mode,
                 error: 'GPX import is not configured.',
                 importMessage: null,
@@ -149,6 +177,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
                 selected: state.selected,
                 deleting: false,
                 importing: false,
+                tabIndex: state.tabIndex,
                 mode: state.mode,
                 error: null,
                 importMessage: message,
@@ -161,6 +190,7 @@ class YouBloc extends Bloc<YouEvent, YouState> {
                 selected: state.selected,
                 deleting: false,
                 importing: false,
+                tabIndex: state.tabIndex,
                 mode: state.mode,
                 error: errorText,
                 importMessage: null,
@@ -171,12 +201,13 @@ class YouBloc extends Bloc<YouEvent, YouState> {
               selected: state.selected,
               deleting: false,
               importing: false,
+              tabIndex: state.tabIndex,
               mode: state.mode,
               error: 'Could not import GPX activities.',
               importMessage: null,
             ));
           }
-        case ChangeRecordsMode():
+        case ChangeRecordsMode() || ChangeYouTab():
           break;
       }
     });

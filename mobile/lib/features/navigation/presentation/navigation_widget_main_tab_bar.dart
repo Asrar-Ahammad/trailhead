@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -12,11 +14,13 @@ class NavigationTabBar extends StatelessWidget {
     required this.selectedTab,
     required this.colors,
     required this.onTap,
+    this.youAvatarPath,
   });
 
   final MainTab selectedTab;
   final AppColors colors;
   final ValueChanged<MainTab> onTap;
+  final String? youAvatarPath;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +52,7 @@ class NavigationTabBar extends StatelessWidget {
             label: 'You',
             iconRegular: PhosphorIconsRegular.user,
             iconFill: PhosphorIconsFill.user,
+            avatarPath: youAvatarPath,
             colors: colors,
             onTap: () => onTap(MainTab.you),
           ),
@@ -65,6 +70,7 @@ class _NavBarItem extends StatefulWidget {
     required this.iconFill,
     required this.colors,
     required this.onTap,
+    this.avatarPath,
   });
 
   final bool isSelected;
@@ -73,6 +79,7 @@ class _NavBarItem extends StatefulWidget {
   final IconData iconFill;
   final AppColors colors;
   final VoidCallback onTap;
+  final String? avatarPath;
 
   @override
   State<_NavBarItem> createState() => _NavBarItemState();
@@ -162,11 +169,15 @@ class _NavBarItemState extends State<_NavBarItem>
               t,
             );
             final horizontalPadding = 18.0 + (2.0 * t);
+            final hasAvatar =
+                widget.avatarPath != null &&
+                File(widget.avatarPath!).existsSync();
+            final verticalPadding = hasAvatar ? (7.0 + 5.0 * t) : 12.0;
 
             return Container(
               padding: EdgeInsets.symmetric(
                 horizontal: horizontalPadding,
-                vertical: 12,
+                vertical: verticalPadding,
               ),
               decoration: BoxDecoration(
                 color: pillColor,
@@ -175,11 +186,7 @@ class _NavBarItemState extends State<_NavBarItem>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  PhosphorIcon(
-                    widget.isSelected ? widget.iconFill : widget.iconRegular,
-                    color: contentColor,
-                    size: 22,
-                  ),
+                  _buildLeading(contentColor, t, hasAvatar),
                   ClipRect(
                     child: Align(
                       alignment: Alignment.centerLeft,
@@ -206,6 +213,37 @@ class _NavBarItemState extends State<_NavBarItem>
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildLeading(Color? contentColor, double t, bool hasAvatar) {
+    final path = widget.avatarPath;
+    if (hasAvatar && path != null) {
+      final size = 32.0 - (10.0 * t);
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: contentColor ?? widget.colors.textSecondary,
+            width: 1.5,
+          ),
+        ),
+        child: ClipOval(
+          child: Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            width: size,
+            height: size,
+          ),
+        ),
+      );
+    }
+    return PhosphorIcon(
+      widget.isSelected ? widget.iconFill : widget.iconRegular,
+      color: contentColor,
+      size: 22,
     );
   }
 }

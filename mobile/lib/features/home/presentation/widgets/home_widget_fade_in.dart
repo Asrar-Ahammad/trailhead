@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 class HomeFadeIn extends StatefulWidget {
   final Widget child;
@@ -12,27 +13,41 @@ class HomeFadeIn extends StatefulWidget {
 
 class _HomeFadeInState extends State<HomeFadeIn>
     with SingleTickerProviderStateMixin {
+  // Critically damped Apple-style spring (dampingRatio: 1.0, response: 0.35s).
+  static final _spring = SpringDescription.withDampingRatio(
+    mass: 1.0,
+    stiffness: 322.0,
+    ratio: 1.0,
+  );
+
   late final AnimationController _controller;
-  late final Animation<double> _fadeAnimation;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 400),
-    );
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+    _controller = AnimationController.unbounded(vsync: this, value: 0.0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1.0;
+      return;
+    }
 
     if (widget.delayMs > 0) {
       Future.delayed(Duration(milliseconds: widget.delayMs), () {
-        if (mounted) _controller.forward();
+        if (mounted) {
+          _controller.animateWith(SpringSimulation(_spring, 0.0, 1.0, 0.0));
+        }
       });
     } else {
-      _controller.forward();
+      _controller.animateWith(SpringSimulation(_spring, 0.0, 1.0, 0.0));
     }
   }
 
@@ -44,6 +59,22 @@ class _HomeFadeInState extends State<HomeFadeIn>
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(opacity: _fadeAnimation, child: widget.child);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) return widget.child;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = _controller.value.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, (1.0 - t) * 12.0),
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
+    );
   }
 }

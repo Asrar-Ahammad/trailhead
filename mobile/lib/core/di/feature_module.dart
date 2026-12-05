@@ -37,6 +37,7 @@ import 'package:isar/isar.dart';
 import '../../shared/state_management/global/ai_config_cubit.dart';
 import '../../shared/state_management/global/audio_cubit_ui_sounds.dart';
 import '../../shared/state_management/global/haptics_cubit_feedback.dart';
+import '../../shared/state_management/global/profile_cubit_photo.dart';
 
 import '../../features/chat/data/chat_repository_implementation_coach_conversation.dart';
 import '../../features/chat/data/chat_service_coach_reply.dart';
@@ -372,6 +373,7 @@ class FeatureModule {
           getIt<AudioCubit>().reloadPreference();
           getIt<HapticsCubit>().reloadPreference();
           getIt<GoalsCubit>().reload();
+          getIt<ProfilePhotoCubit>().reloadPreference();
         },
       ),
     );

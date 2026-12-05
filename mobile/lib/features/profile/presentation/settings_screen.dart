@@ -1,23 +1,28 @@
-import 'package:trailhead_mobile/shared/widgets/app_bar_backdrop.dart';
-import '../domain/profile_repository_settings.dart';
-import '../state_management/profile_bloc_settings.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'dart:io';
+import 'dart:ui';
 
-import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
-import 'package:trailhead_mobile/shared/theme/app_colors.dart';
-import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
-import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
-import 'package:animated_theme_switcher/animated_theme_switcher.dart';
-import 'package:trailhead_mobile/shared/theme/app_themes.dart';
-import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cubit.dart';
-import 'package:trailhead_mobile/shared/state_management/global/theme_mode_cubit.dart';
-import 'package:trailhead_mobile/features/shoes/presentation/shoe_management_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/features/ai/presentation/ai_panel_configuration.dart';
 import 'package:trailhead_mobile/features/data_management/presentation/data_management_panel_backups.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:trailhead_mobile/features/shoes/presentation/shoe_management_screen.dart';
+import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
+import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
+import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cubit.dart';
+import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
+import 'package:trailhead_mobile/shared/state_management/global/profile_cubit_photo.dart';
+import 'package:trailhead_mobile/shared/state_management/global/theme_mode_cubit.dart';
+import 'package:trailhead_mobile/shared/theme/app_colors.dart';
+import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
+
+import '../domain/profile_repository_settings.dart';
+import '../state_management/profile_bloc_settings.dart';
+import 'widgets/profile_widget_settings_primitives.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -31,6 +36,7 @@ class SettingsScreen extends StatelessWidget {
 
 class _SettingsContent extends StatefulWidget {
   const _SettingsContent();
+
   @override
   State<_SettingsContent> createState() => _SettingsScreenState();
 }
@@ -56,6 +62,10 @@ class _SettingsScreenState extends State<_SettingsContent> {
       context,
       (context) => AlertDialog(
         backgroundColor: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: colors.border.withValues(alpha: 0.5)),
+        ),
         title: Text(
           title,
           style: AppTextStyles.title(color: colors.textPrimary),
@@ -63,22 +73,42 @@ class _SettingsScreenState extends State<_SettingsContent> {
         content: TextFormField(
           initialValue: initialValue,
           keyboardType: keyboardType,
+          autofocus: true,
+          style: AppTextStyles.bodyLarge(color: colors.textPrimary),
           onChanged: (text) => value = text,
-          decoration: InputDecoration(hintText: hint),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: AppTextStyles.bodyMedium(color: colors.textSecondary),
+            filled: true,
+            fillColor: colors.surfaceRaised,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide.none,
+            ),
+          ),
         ),
         actions: [
           if (canClear)
             TextButton(
               onPressed: () => AppNavigator.pop(context, ''),
-              child: const Text('Reset to Not set'),
+              child: Text(
+                'Clear',
+                style: AppTextStyles.bodyMediumBold(color: colors.error),
+              ),
             ),
           TextButton(
             onPressed: () => AppNavigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(
+              'Cancel',
+              style: AppTextStyles.bodyMediumBold(color: colors.textSecondary),
+            ),
           ),
           TextButton(
             onPressed: () => AppNavigator.pop(context, value),
-            child: const Text('Save'),
+            child: Text(
+              'Save',
+              style: AppTextStyles.bodyMediumBold(color: colors.accent),
+            ),
           ),
         ],
       ),
@@ -87,6 +117,7 @@ class _SettingsScreenState extends State<_SettingsContent> {
   }
 
   void _updateRestDays() {
+    context.read<HapticsCubit>().lightImpact();
     if (!canEditRestDays(_settings.lastRestDaysUpdate, DateTime.now())) {
       _showMessage('Rest days can only be updated once per month.');
       return;
@@ -101,54 +132,67 @@ class _SettingsScreenState extends State<_SettingsContent> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   Future<void> _toggleUiSounds(bool value) async {
+    context.read<HapticsCubit>().lightImpact();
+    final audio = context.read<AudioCubit>();
     try {
-      await context.read<AudioCubit>().setEnabled(value);
+      await audio.setEnabled(value);
+      if (value && mounted) {
+        await audio.playToggleSwitch();
+      }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update UI sounds.')),
-      );
+      _showMessage('Could not update UI sounds.');
     }
   }
 
   Future<void> _toggleHaptics(bool value) async {
     final sound = context.read<AudioCubit>();
+    final haptics = context.read<HapticsCubit>();
     try {
-      await context.read<HapticsCubit>().setEnabled(value);
+      await haptics.setEnabled(value);
+      if (value) {
+        haptics.lightImpact();
+      }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update haptics.')),
-      );
+      _showMessage('Could not update haptics.');
       return;
     }
     await sound.playToggleSwitch();
   }
 
-  void _updateWeight() => _editText(
-    ProfileSetting.weight,
-    'Body Weight (kg)',
-    _settings.weight?.toString() ?? '',
-    'e.g. 70.5',
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    canClear: _settings.weight != null,
-  );
+  void _updateWeight() {
+    context.read<HapticsCubit>().lightImpact();
+    _editText(
+      ProfileSetting.weight,
+      'Body Weight (kg)',
+      _settings.weight?.toString() ?? '',
+      'e.g. 70.5',
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      canClear: _settings.weight != null,
+    );
+  }
 
-  void _updateName() => _editText(
-    ProfileSetting.name,
-    'Name',
-    _settings.name ?? '',
-    'Enter your name',
-  );
+  void _updateName() {
+    context.read<HapticsCubit>().lightImpact();
+    _editText(
+      ProfileSetting.name,
+      'Name',
+      _settings.name ?? '',
+      'Enter your name',
+    );
+  }
 
   Future<void> _updateDob() async {
+    context.read<HapticsCubit>().lightImpact();
     final colors = Theme.of(context).extension<AppColors>()!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final storedDate = _settings.birthDate;
     final now = DateTime.now();
     final initialDate =
@@ -163,15 +207,21 @@ class _SettingsScreenState extends State<_SettingsContent> {
       firstDate: DateTime(1900),
       lastDate: DateTime.now(),
       builder: (context, child) {
+        final scheme = isDark
+            ? ColorScheme.dark(
+                primary: colors.accent,
+                onPrimary: colors.background,
+                surface: colors.surface,
+                onSurface: colors.textPrimary,
+              )
+            : ColorScheme.light(
+                primary: colors.accent,
+                onPrimary: colors.background,
+                surface: colors.surface,
+                onSurface: colors.textPrimary,
+              );
         return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.dark(
-              primary: colors.accent,
-              onPrimary: colors.background,
-              surface: colors.surface,
-              onSurface: colors.textPrimary,
-            ),
-          ),
+          data: Theme.of(context).copyWith(colorScheme: scheme),
           child: child!,
         );
       },
@@ -181,11 +231,16 @@ class _SettingsScreenState extends State<_SettingsContent> {
   }
 
   Future<void> _updateGender() async {
+    context.read<HapticsCubit>().lightImpact();
     final colors = Theme.of(context).extension<AppColors>()!;
     final result = await AppNavigator.dialog<String>(
       context,
       (context) => SimpleDialog(
         backgroundColor: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: colors.border.withValues(alpha: 0.5)),
+        ),
         title: Text(
           'Gender',
           style: AppTextStyles.title(color: colors.textPrimary),
@@ -210,53 +265,135 @@ class _SettingsScreenState extends State<_SettingsContent> {
     if (mounted && result != null) _edit(ProfileSetting.gender, result);
   }
 
-  Widget _buildSectionHeader(String title, AppColors colors) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 16, top: 24, bottom: 8),
-      child: Text(title, style: AppTextStyles.labelCaps(color: colors.accent)),
-    );
-  }
+  void _onThemeSelected(ThemeMode mode) {
+    context.read<HapticsCubit>().lightImpact();
+    final isDark =
+        mode == ThemeMode.dark ||
+        (mode == ThemeMode.system &&
+            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                Brightness.dark);
 
-  Widget _buildSectionGroup(List<Widget> children, AppColors colors) {
-    final List<Widget> items = [];
-    for (int i = 0; i < children.length; i++) {
-      items.add(children[i]);
-      if (i < children.length - 1) {
-        items.add(
-          Divider(
-            color: colors.border.withValues(alpha: 0.5),
-            height: 1,
-            indent: 16,
-            endIndent: 16,
-          ),
-        );
-      }
+    if (isDark) {
+      context.read<AudioCubit>().playThemeDark();
+    } else {
+      context.read<AudioCubit>().playThemeLight();
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+    context.read<ThemeModeCubit>().setMode(mode);
+  }
+
+  Future<void> _openPhotoSheet(BuildContext context, String? photoPath) async {
+    context.read<HapticsCubit>().lightImpact();
+    final photoCubit = context.read<ProfilePhotoCubit>();
+    final audio = context.read<AudioCubit>();
+    final colors = Theme.of(context).extension<AppColors>()!;
+    final action = await AppNavigator.bottomSheet<String>(
+      context,
+      (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Profile Photo',
+                style: AppTextStyles.title(color: colors.textPrimary),
+              ),
+              const SizedBox(height: 12),
+              SettingsCardGroup(
+                colors: colors,
+                children: [
+                  SettingsRowTile(
+                    icon: PhosphorIcons.image,
+                    title: 'Choose from Gallery',
+                    colors: colors,
+                    showCaret: false,
+                    onTap: () => AppNavigator.pop(sheetContext, 'gallery'),
+                  ),
+                  SettingsRowTile(
+                    icon: PhosphorIcons.camera,
+                    title: 'Take Photo',
+                    colors: colors,
+                    showCaret: false,
+                    onTap: () => AppNavigator.pop(sheetContext, 'camera'),
+                  ),
+                  if (photoPath != null)
+                    SettingsRowTile(
+                      icon: PhosphorIcons.trash,
+                      title: 'Remove Photo',
+                      iconColor: colors.error,
+                      colors: colors,
+                      showCaret: false,
+                      onTap: () => AppNavigator.pop(sheetContext, 'remove'),
+                    ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-      child: Column(children: items),
+      backgroundColor: colors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
     );
+
+    if (!mounted || action == null) return;
+    if (action == 'remove') {
+      await photoCubit.removePhoto();
+      if (mounted) _showMessage('Profile photo removed.');
+      return;
+    }
+
+    final source = action == 'camera'
+        ? ImageSource.camera
+        : ImageSource.gallery;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 88,
+      );
+      if (picked == null || !mounted) return;
+      await photoCubit.setPhoto(picked.path);
+      if (mounted) {
+        await audio.playToggleSwitch();
+        _showMessage('Profile photo updated.');
+      }
+    } catch (_) {
+      if (mounted) _showMessage('Could not update profile photo.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final themeMode = context.watch<ThemeModeCubit>().state;
     final distanceUnit = context.watch<DistanceUnitCubit>().state ? 'mi' : 'km';
-
     final settings = context.watch<ProfileBloc>().state.settings;
-    final birthday = settings.birthDate;
+    final photoPath = context.watch<ProfilePhotoCubit>().state;
+    final topPadding = MediaQuery.of(context).padding.top;
+
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+    );
+
     return BlocListener<ProfileBloc, ProfileState>(
       listener: (context, state) {
         if (state.message case final message?) _showMessage(message);
@@ -269,343 +406,569 @@ class _SettingsScreenState extends State<_SettingsContent> {
           context.read<AudioCubit>().playToggleSwitch();
         }
       },
-      child: Scaffold(
-        backgroundColor: colors.background,
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: colors.surface.withValues(alpha: 0.7),
-          elevation: 0,
-          flexibleSpace: const AppBarBackdrop(),
-          iconTheme: IconThemeData(color: colors.textPrimary),
-          title: Text(
-            'Settings',
-            style: AppTextStyles.title(color: colors.textPrimary),
-          ),
-        ),
-        body: ListView(
-          padding: EdgeInsets.only(
-            top: MediaQuery.of(context).padding.top + kToolbarHeight + 8,
-            left: 16,
-            right: 16,
-            bottom: 32,
-          ),
-          children: [
-            _buildSectionHeader('PROFILE', colors),
-            _buildSectionGroup([
-              ListTile(
-                title: Text(
-                  'Name',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: Scaffold(
+          backgroundColor: colors.background,
+          body: Stack(
+            children: [
+              ListView(
+                padding: EdgeInsets.only(
+                  top: topPadding + 74,
+                  left: 16,
+                  right: 16,
+                  bottom: 40,
                 ),
-                subtitle: Text(
-                  settings.name?.isNotEmpty == true
-                      ? settings.name!
-                      : 'Not set',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                trailing: Icon(
-                  PhosphorIcons.caretRight,
-                  color: colors.textSecondary,
-                  size: 20,
-                ),
-                onTap: _updateName,
-              ),
-              ListTile(
-                title: Text(
-                  'Date of Birth',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  birthday != null
-                      ? '${birthday.toIso8601String().split('T').first} (${ageOnDate(birthday, DateTime.now())} years)'
-                      : 'Not set',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                trailing: Icon(
-                  PhosphorIcons.caretRight,
-                  color: colors.textSecondary,
-                  size: 20,
-                ),
-                onTap: _updateDob,
-              ),
-              ListTile(
-                title: Text(
-                  'Gender',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  settings.gender ?? 'Not set',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                trailing: Icon(
-                  PhosphorIcons.caretRight,
-                  color: colors.textSecondary,
-                  size: 20,
-                ),
-                onTap: _updateGender,
-              ),
-              ListTile(
-                title: Text(
-                  'Body Weight',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  settings.weight != null
-                      ? '${settings.weight!.toStringAsFixed(1)} kg'
-                      : 'Not set (Required for Calories)',
-                  style: AppTextStyles.bodyMedium(
-                    color: settings.weight != null
-                        ? colors.textSecondary
-                        : colors.error,
+                children: [
+                  _buildHeroCard(context, colors, settings, photoPath),
+                  SettingsSectionHeader(title: 'PROFILE', colors: colors),
+                  _buildProfileGroup(colors, settings),
+                  SettingsSectionHeader(title: 'WORKOUT', colors: colors),
+                  _buildWorkoutGroup(colors, settings, distanceUnit),
+                  SettingsSectionHeader(
+                    title: 'AI // CONFIGURATION',
+                    colors: colors,
                   ),
-                ),
-                trailing: settings.weight != null
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: Icon(
-                              PhosphorIcons.trash,
-                              color: colors.textSecondary,
-                              size: 18,
-                            ),
-                            tooltip: 'Clear weight',
-                            onPressed: () => _edit(ProfileSetting.weight, null),
-                          ),
-                          Icon(
-                            PhosphorIcons.caretRight,
-                            color: colors.textSecondary,
-                            size: 20,
-                          ),
-                        ],
-                      )
-                    : Icon(
-                        PhosphorIcons.caretRight,
-                        color: colors.textSecondary,
-                        size: 20,
-                      ),
-                onTap: _updateWeight,
-              ),
-            ], colors),
-
-            _buildSectionHeader('WORKOUT', colors),
-            _buildSectionGroup([
-              ListTile(
-                title: Text(
-                  'My Shoes / Gear',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  'Manage running shoes & track mileage.',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                trailing: Icon(
-                  PhosphorIcons.caretRight,
-                  color: colors.textSecondary,
-                  size: 20,
-                ),
-                onTap: () {
-                  context.read<HapticsCubit>().lightImpact();
-                  AppNavigator.push(
-                    context,
-                    AppNavigator.materialPageRoute(
-                      builder: (_) => const ShoeManagementScreen(),
-                    ),
-                  );
-                },
-              ),
-              SwitchListTile(
-                title: Text(
-                  'Audio Cues',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  'Announce distance and pace.',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                value: settings.audioCues,
-                onChanged: (value) => _edit(ProfileSetting.audioCues, value),
-                activeThumbColor: colors.accent,
-              ),
-              if (settings.audioCues)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16.0,
-                    vertical: 8.0,
+                  SettingsCardGroup(
+                    colors: colors,
+                    children: const [AiConfigurationPanel()],
                   ),
-                  child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 6, children: [Text('Cue Frequency',
-                        style: AppTextStyles.bodyLargeBold(
-                          color: colors.textPrimary,
+                  SettingsSectionHeader(
+                    title: 'DATA // MANAGEMENT',
+                    colors: colors,
+                  ),
+                  SettingsCardGroup(
+                    colors: colors,
+                    children: [
+                      DataManagementPanel(
+                        onRestored: () async => context.read<ProfileBloc>().add(
+                          const ReloadProfile(),
                         ),
-                      ),
-                      DropdownButton<double>(
-                        value: settings.cueFrequency,
-                        dropdownColor: colors.surface,
-                        style: AppTextStyles.bodyLarge(
-                          color: colors.textPrimary,
-                        ),
-                        underline: const SizedBox.shrink(),
-                        items: [
-                          DropdownMenuItem(
-                            value: 1.0,
-                            child: Text(
-                              'Every 1 $distanceUnit',
-                            ),
-                          ),
-                          DropdownMenuItem(
-                            value: 0.5,
-                            child: Text(
-                              'Every 0.5 $distanceUnit',
-                            ),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null)
-                            _edit(ProfileSetting.cueFrequency, value);
+                        onExportComplete: () {
+                          context.read<HapticsCubit>().mediumImpact();
+                          context.read<AudioCubit>().playToggleSwitch();
                         },
                       ),
                     ],
                   ),
-                ),
-              ListTile(
-                title: Text(
-                  'Monthly Rest Days',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  '${settings.restDays} days/month',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                trailing: Icon(
-                  PhosphorIcons.caretRight,
-                  color: colors.textSecondary,
-                  size: 20,
-                ),
-                onTap: _updateRestDays,
-              ),
-            ], colors),
-
-            _buildSectionHeader('AI CONFIGURATION', colors),
-            _buildSectionGroup([const AiConfigurationPanel()], colors),
-
-            _buildSectionHeader('DATA MANAGEMENT', colors),
-            _buildSectionGroup([
-              DataManagementPanel(
-                onRestored: () async =>
-                    context.read<ProfileBloc>().add(const ReloadProfile()),
-                onExportComplete: () {
-                  context.read<HapticsCubit>().mediumImpact();
-                  context.read<AudioCubit>().playToggleSwitch();
-                },
-              ),
-            ], colors),
-
-            _buildSectionHeader('APP PREFERENCES', colors),
-            _buildSectionGroup([
-              SwitchListTile(
-                title: Text(
-                  'Retro UI Sounds',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  'Play 8-bit sound effects.',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                value: context.watch<AudioCubit>().state,
-                onChanged: _toggleUiSounds,
-                activeThumbColor: colors.accent,
-              ),
-              SwitchListTile(
-                title: Text(
-                  'Haptic Feedback',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  'Vibrate on UI interactions.',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                value: context.watch<HapticsCubit>().state,
-                onChanged: _toggleHaptics,
-                activeThumbColor: colors.accent,
-              ),
-              ListTile(
-                title: Text(
-                  'App Theme',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                trailing: ThemeSwitcher(
-                  builder: (context) => ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.37), child: DropdownButton<ThemeMode>(isExpanded: true,
-                    value: themeMode,
-                    dropdownColor: colors.surface,
-                    style: AppTextStyles.bodyLarge(color: colors.textPrimary),
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(
-                        value: ThemeMode.system,
-                        child: Text('System'),
+                  SettingsSectionHeader(
+                    title: 'APP PREFERENCES',
+                    colors: colors,
+                  ),
+                  _buildPreferencesGroup(colors, themeMode),
+                  const SizedBox(height: 28),
+                  Center(
+                    child: Text(
+                      'TRAILHEAD // v1.0.0',
+                      style: AppTextStyles.labelCaps(
+                        color: colors.textSecondary.withValues(alpha: 0.6),
                       ),
-                      DropdownMenuItem(
-                        value: ThemeMode.light,
-                        child: Text('Light'),
-                      ),
-                      DropdownMenuItem(
-                        value: ThemeMode.dark,
-                        child: Text('Dark'),
-                      ),
-                    ],
-                    onChanged: (mode) {
-                      if (mode != null) {
-                        context.read<ThemeModeCubit>().setMode(mode);
-                        final isDark =
-                            mode == ThemeMode.dark ||
-                            (mode == ThemeMode.system &&
-                                WidgetsBinding
-                                        .instance
-                                        .platformDispatcher
-                                        .platformBrightness ==
-                                    Brightness.dark);
-                        final newTheme = isDark
-                            ? AppThemes.darkTheme
-                            : AppThemes.lightTheme;
-
-                        if (isDark) {
-                          context.read<AudioCubit>().playThemeDark();
-                        } else {
-                          context.read<AudioCubit>().playThemeLight();
-                        }
-
-                        ThemeSwitcher.of(context).changeTheme(theme: newTheme);
-                      }
-                    },
-                  )),
-                ),
-              ),
-              ListTile(
-                leading: Icon(PhosphorIcons.sparkleFill, color: colors.accent),
-                title: Text(
-                  'App Tour & Features',
-                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
-                ),
-                subtitle: Text(
-                  'Revisit the onboarding guide & feature overview.',
-                  style: AppTextStyles.bodyMedium(color: colors.textSecondary),
-                ),
-                trailing: Icon(
-                  PhosphorIcons.caretRight,
-                  color: colors.textSecondary,
-                ),
-                onTap: () {
-                  context.read<HapticsCubit>().lightImpact();
-                  AppNavigator.push(
-                    context,
-                    AppNavigator.materialPageRoute(
-                      builder: (_) => const OnboardingScreen(),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
-            ], colors),
-          ],
+              _buildTopChrome(context, colors, topPadding),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopChrome(
+    BuildContext context,
+    AppColors colors,
+    double topPadding,
+  ) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  colors.background,
+                  colors.background.withValues(alpha: 0.85),
+                  colors.background.withValues(alpha: 0.0),
+                ],
+                stops: const [0.0, 0.72, 1.0],
+              ),
+            ),
+            padding: EdgeInsets.fromLTRB(16, topPadding + 10, 16, 16),
+            child: Row(
+              children: [
+                _buildBackButton(context, colors),
+                const SizedBox(width: 14),
+                Text(
+                  'SETTINGS',
+                  style: GoogleFonts.spaceGrotesk(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.4,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackButton(BuildContext context, AppColors colors) {
+    return ClipOval(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Material(
+          color: colors.surface.withValues(alpha: 0.75),
+          shape: CircleBorder(
+            side: BorderSide(
+              color: colors.border.withValues(alpha: 0.45),
+              width: 1,
+            ),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () {
+              context.read<HapticsCubit>().lightImpact();
+              AppNavigator.pop(context);
+            },
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                PhosphorIcons.arrowLeft,
+                color: colors.textPrimary,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeroCard(
+    BuildContext context,
+    AppColors colors,
+    ProfileSettings settings,
+    String? photoPath,
+  ) {
+    final displayName = settings.name?.trim().isNotEmpty == true
+        ? settings.name!.trim()
+        : 'Trailhead Athlete';
+    final initials = _initialsFor(displayName);
+    final birthday = settings.birthDate;
+    final ageText = birthday != null
+        ? '${ageOnDate(birthday, DateTime.now())} yrs'
+        : null;
+    final weightText = settings.weight != null
+        ? '${settings.weight!.toStringAsFixed(1)} kg'
+        : null;
+    final hasPhoto = photoPath != null && File(photoPath).existsSync();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        children: [
+          _TappableAvatar(
+            colors: colors,
+            initials: initials,
+            photoPath: hasPhoto ? photoPath : null,
+            size: 96,
+            onTap: () => _openPhotoSheet(context, hasPhoto ? photoPath : null),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.title(color: colors.textPrimary),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (ageText != null) _heroChip(colors, ageText),
+              if (weightText != null) _heroChip(colors, weightText),
+              _heroChip(colors, '${settings.restDays} rest days/mo'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroChip(AppColors colors, String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.surfaceRaised,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colors.border.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        text,
+        style: AppTextStyles.label(color: colors.textSecondary).copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileGroup(
+    AppColors colors,
+    ProfileSettings settings,
+  ) {
+    final birthday = settings.birthDate;
+    return SettingsCardGroup(
+      colors: colors,
+      children: [
+        SettingsRowTile(
+          icon: PhosphorIcons.user,
+          title: 'Name',
+          subtitle: settings.name?.isNotEmpty == true
+              ? settings.name!
+              : 'Not set',
+          colors: colors,
+          onTap: _updateName,
+        ),
+        SettingsRowTile(
+          icon: PhosphorIcons.cake,
+          title: 'Date of Birth',
+          subtitle: birthday != null
+              ? '${birthday.toIso8601String().split('T').first} (${ageOnDate(birthday, DateTime.now())} yrs)'
+              : 'Not set',
+          colors: colors,
+          onTap: _updateDob,
+        ),
+        SettingsRowTile(
+          icon: PhosphorIcons.genderIntersex,
+          title: 'Gender',
+          subtitle: settings.gender ?? 'Not set',
+          colors: colors,
+          onTap: _updateGender,
+        ),
+        SettingsRowTile(
+          icon: PhosphorIcons.scales,
+          title: 'Body Weight',
+          subtitle: settings.weight != null
+              ? '${settings.weight!.toStringAsFixed(1)} kg'
+              : 'Not set (Required for Calories)',
+          subtitleColor: settings.weight != null
+              ? colors.textSecondary
+              : colors.error,
+          colors: colors,
+          trailing: settings.weight != null
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        PhosphorIcons.trash,
+                        color: colors.textSecondary,
+                        size: 18,
+                      ),
+                      tooltip: 'Clear weight',
+                      onPressed: () {
+                        context.read<HapticsCubit>().lightImpact();
+                        _edit(ProfileSetting.weight, null);
+                      },
+                    ),
+                    Icon(
+                      PhosphorIcons.caretRight,
+                      color: colors.textSecondary,
+                      size: 18,
+                    ),
+                  ],
+                )
+              : null,
+          onTap: _updateWeight,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWorkoutGroup(
+    AppColors colors,
+    ProfileSettings settings,
+    String distanceUnit,
+  ) {
+    return SettingsCardGroup(
+      colors: colors,
+      children: [
+        SettingsRowTile(
+          icon: PhosphorIcons.sneaker,
+          title: 'My Shoes / Gear',
+          subtitle: 'Manage running shoes & track mileage.',
+          colors: colors,
+          onTap: () {
+            context.read<HapticsCubit>().lightImpact();
+            AppNavigator.push(
+              context,
+              AppNavigator.materialPageRoute(
+                builder: (_) => const ShoeManagementScreen(),
+              ),
+            );
+          },
+        ),
+        SettingsSwitchTile(
+          icon: PhosphorIcons.speakerHigh,
+          title: 'Audio Cues',
+          subtitle: 'Announce distance and pace.',
+          value: settings.audioCues,
+          onChanged: (value) => _edit(ProfileSetting.audioCues, value),
+          colors: colors,
+        ),
+        SettingsSpringReveal(
+          visible: settings.audioCues,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Cue Frequency',
+                  style: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
+                ),
+                const SizedBox(height: 10),
+                SettingsSegmentedPill<double>(
+                  value: settings.cueFrequency,
+                  colors: colors,
+                  options: [
+                    SettingsSegmentedOption(
+                      value: 1.0,
+                      label: 'Every 1 $distanceUnit',
+                    ),
+                    SettingsSegmentedOption(
+                      value: 0.5,
+                      label: 'Every 0.5 $distanceUnit',
+                    ),
+                  ],
+                  onChanged: (value) {
+                    context.read<HapticsCubit>().lightImpact();
+                    _edit(ProfileSetting.cueFrequency, value);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        SettingsRowTile(
+          icon: PhosphorIcons.calendarCheck,
+          title: 'Monthly Rest Days',
+          subtitle: '${settings.restDays} days/month',
+          colors: colors,
+          onTap: _updateRestDays,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPreferencesGroup(AppColors colors, ThemeMode themeMode) {
+    return SettingsCardGroup(
+      colors: colors,
+      children: [
+        SettingsSwitchTile(
+          icon: PhosphorIcons.musicNotesSimple,
+          title: 'Retro UI Sounds',
+          subtitle: 'Play 8-bit sound effects.',
+          value: context.watch<AudioCubit>().state,
+          onChanged: _toggleUiSounds,
+          colors: colors,
+        ),
+        SettingsSwitchTile(
+          icon: PhosphorIcons.vibrate,
+          title: 'Haptic Feedback',
+          subtitle: 'Vibrate on UI interactions.',
+          value: context.watch<HapticsCubit>().state,
+          onChanged: _toggleHaptics,
+          colors: colors,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colors.accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      PhosphorIcons.palette,
+                      color: colors.accent,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'App Theme',
+                    style: AppTextStyles.bodyLargeBold(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SettingsSegmentedPill<ThemeMode>(
+                value: themeMode,
+                colors: colors,
+                options: const [
+                  SettingsSegmentedOption(
+                    value: ThemeMode.system,
+                    label: 'System',
+                  ),
+                  SettingsSegmentedOption(
+                    value: ThemeMode.light,
+                    label: 'Light',
+                  ),
+                  SettingsSegmentedOption(
+                    value: ThemeMode.dark,
+                    label: 'Dark',
+                  ),
+                ],
+                onChanged: _onThemeSelected,
+              ),
+            ],
+          ),
+        ),
+        SettingsRowTile(
+          icon: PhosphorIcons.sparkleFill,
+          title: 'App Tour & Features',
+          subtitle: 'Revisit the onboarding guide & feature overview.',
+          colors: colors,
+          onTap: () {
+            context.read<HapticsCubit>().lightImpact();
+            AppNavigator.push(
+              context,
+              AppNavigator.materialPageRoute(
+                builder: (_) => const OnboardingScreen(),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  String _initialsFor(String name) {
+    final parts = name.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'TA';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+}
+
+class _TappableAvatar extends StatefulWidget {
+  const _TappableAvatar({
+    required this.colors,
+    required this.initials,
+    required this.photoPath,
+    required this.size,
+    required this.onTap,
+  });
+
+  final AppColors colors;
+  final String initials;
+  final String? photoPath;
+  final double size;
+  final VoidCallback onTap;
+
+  @override
+  State<_TappableAvatar> createState() => _TappableAvatarState();
+}
+
+class _TappableAvatarState extends State<_TappableAvatar> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final size = widget.size;
+    final badgeSize = (size * 0.34).clamp(20.0, 28.0);
+
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: (_pressed && !reduceMotion) ? 0.94 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOut,
+        child: SizedBox(
+          width: size + 4,
+          height: size + 4,
+          child: Stack(
+            children: [
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: colors.accent.withValues(alpha: 0.55),
+                    width: 1.5,
+                  ),
+                ),
+                child: ClipOval(
+                  child: widget.photoPath != null
+                      ? Image.file(
+                          File(widget.photoPath!),
+                          fit: BoxFit.cover,
+                          width: size,
+                          height: size,
+                        )
+                      : Center(
+                          child: Text(
+                            widget.initials,
+                            style: GoogleFonts.spaceGrotesk(
+                              fontSize: size * 0.34,
+                              fontWeight: FontWeight.w800,
+                              color: colors.accent,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  width: badgeSize,
+                  height: badgeSize,
+                  decoration: BoxDecoration(
+                    color: colors.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: colors.surface, width: 2),
+                  ),
+                  child: Icon(
+                    PhosphorIcons.camera,
+                    size: badgeSize * 0.5,
+                    color: colors.background,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

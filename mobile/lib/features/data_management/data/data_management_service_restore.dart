@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:isar/isar.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../goals/data/models/goal_isar.dart';
 import '../../run_tracking/data/models/run_isar.dart';
 import '../../run_tracking/data/models/run_point_isar.dart';
 import '../../shoes/data/models/shoe_isar.dart';
@@ -41,16 +44,49 @@ class DataImportService {
         await isar.dailyStepsIsars.clear();
         await isar.personalRecordIsars.clear();
         await isar.weeklyReportIsars.clear();
+        await isar.goalIsars.clear();
+      }
+
+      // Restore embedded local shoe images if present
+      final shoeImages =
+          data['shoeImages'] as Map<String, dynamic>? ?? const {};
+      final restoredImagePaths = <String, String>{};
+      if (shoeImages.isNotEmpty) {
+        final docsDir = await getApplicationDocumentsDirectory();
+        final photosDir = Directory(p.join(docsDir.path, 'shoe_photos'));
+        if (!await photosDir.exists()) {
+          await photosDir.create(recursive: true);
+        }
+        for (final entry in shoeImages.entries) {
+          final payload = entry.value;
+          if (payload is Map<String, dynamic>) {
+            final encoded = payload['data'] as String?;
+            final rawName = payload['fileName'] as String?;
+            if (encoded != null && encoded.isNotEmpty) {
+              try {
+                final safeName = p.basename(
+                  (rawName != null && rawName.isNotEmpty)
+                      ? rawName
+                      : '${entry.key}.jpg',
+                );
+                final outFile = File(p.join(photosDir.path, safeName));
+                await outFile.writeAsBytes(base64Decode(encoded));
+                restoredImagePaths[entry.key] = outFile.path;
+              } catch (_) {}
+            }
+          }
+        }
       }
 
       // Import shoes
       final shoesList = data['shoes'] as List<dynamic>? ?? [];
       for (final s in shoesList) {
+        final clientShoeId = s['clientShoeId'] as String?;
         final shoe = ShoeIsar()
-          ..clientShoeId = s['clientShoeId']
+          ..clientShoeId = clientShoeId
           ..name = s['name']
           ..brand = s['brand']
-          ..imageUrl = s['imageUrl']
+          ..imageUrl = restoredImagePaths[clientShoeId] ?? s['imageUrl']
           ..distanceM = (s['distanceM'] as num?)?.toDouble() ?? 0.0
           ..isActive = s['isActive'] ?? true
           ..createdAt = s['createdAt'] != null
@@ -102,7 +138,9 @@ class DataImportService {
               ? DateTime.parse(p['timestamp'])
               : null
           ..accuracy = (p['accuracy'] as num?)?.toDouble()
+          ..speed = (p['speed'] as num?)?.toDouble()
           ..cadence = p['cadence'] as int?
+          ..isPaused = p['isPaused'] as bool? ?? false
           ..sequence = p['sequence'] as int;
         await isar.runPointIsars.put(pt);
       }
@@ -163,10 +201,26 @@ class DataImportService {
           ..dailyStatsJson = rep['dailyStatsJson'];
         await isar.weeklyReportIsars.put(report);
       }
+
+      // Import goals
+      final goalsList = data['goals'] as List<dynamic>? ?? [];
+      for (final g in goalsList) {
+        final goal = GoalIsar()
+          ..key = (g['key'] as String?) ?? 'user_goals'
+          ..dailyGoalMetric = (g['dailyGoalMetric'] as String?) ?? 'steps'
+          ..dailyGoalTarget = (g['dailyGoalTarget'] as num?)?.toDouble() ?? 5000.0
+          ..monthlyGoalMetric = (g['monthlyGoalMetric'] as String?) ?? 'steps'
+          ..monthlyGoalTarget =
+              (g['monthlyGoalTarget'] as num?)?.toDouble() ?? 150000.0;
+        await isar.goalIsars.put(goal);
+      }
     });
 
     // Restore preferences
     final prefs = _preferences;
+    if (request.overwrite) {
+      await prefs.clear();
+    }
     for (final entry in preferences.entries) {
       final val = entry.value;
       if (val is bool) {
@@ -177,8 +231,33 @@ class DataImportService {
         await prefs.setInt(entry.key, val);
       } else if (val is String) {
         await prefs.setString(entry.key, val);
-      } else if (val is List<String>) {
-        await prefs.setStringList(entry.key, val);
+      } else if (val is List) {
+        await prefs.setStringList(
+          entry.key,
+          val.map((e) => e.toString()).toList(),
+        );
+      }
+    }
+
+    // Restore embedded profile photo if present
+    final profilePhoto = data['profilePhoto'];
+    if (profilePhoto is Map<String, dynamic>) {
+      final encoded = profilePhoto['data'] as String?;
+      final rawName = profilePhoto['fileName'] as String?;
+      if (encoded != null && encoded.isNotEmpty) {
+        try {
+          final docsDir = await getApplicationDocumentsDirectory();
+          final photosDir = Directory(p.join(docsDir.path, 'profile_photos'));
+          if (!await photosDir.exists()) {
+            await photosDir.create(recursive: true);
+          }
+          final safeName = p.basename(
+            (rawName != null && rawName.isNotEmpty) ? rawName : 'avatar.jpg',
+          );
+          final outFile = File(p.join(photosDir.path, safeName));
+          await outFile.writeAsBytes(base64Decode(encoded));
+          await prefs.setString('user_profile_photo_path', outFile.path);
+        } catch (_) {}
       }
     }
 

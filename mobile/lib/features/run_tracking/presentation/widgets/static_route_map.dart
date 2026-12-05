@@ -311,14 +311,6 @@ class StaticRouteMap extends StatelessWidget {
                 ),
               ],
             ),
-
-          if (showBaseMap)
-            const RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution('© OpenStreetMap contributors'),
-              ],
-              showFlutterMapAttribution: false,
-            ),
         ],
       ),
     );

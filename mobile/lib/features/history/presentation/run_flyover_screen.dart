@@ -3,12 +3,11 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cubit.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
+import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
-import 'package:trailhead_mobile/features/run_tracking/application/run_format_utils.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isar.dart';
 import '../domain/flyover_timeline_model.dart';
@@ -79,13 +78,6 @@ class _RunFlyoverScreenState extends State<RunFlyoverScreen> {
     final playbackState = context.watch<FlyoverPlaybackBloc>().state;
     final controller = _playback;
 
-    final title = RunFormatUtils.getRunTitle(
-      widget.run.title,
-      widget.run.startTime,
-      activityType: widget.run.activityType ?? 'run',
-      distanceM: widget.run.distanceM,
-    );
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -123,111 +115,59 @@ class _RunFlyoverScreenState extends State<RunFlyoverScreen> {
               ),
             ),
 
-            // 2. Top Navigation & Activity Bar (Frosted glass header, excluded from video export)
+            // 2. Floating Top Chrome (Excluded from video export)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                  child: Container(
-                    padding: EdgeInsets.only(
-                      top: MediaQuery.of(context).padding.top + 4,
-                      bottom: 8,
-                      left: 8,
-                      right: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: retroColors.surface.withValues(alpha: 0.48),
-                      border: Border(
-                        bottom: BorderSide(
-                          color: retroColors.border.withValues(alpha: 0.3),
-                          width: 1,
-                        ),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          icon: Icon(PhosphorIcons.arrowLeft, color: retroColors.textPrimary, size: 22),
-                          onPressed: () => AppNavigator.pop(context),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: retroColors.accent.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: retroColors.accent.withValues(alpha: 0.4),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: Text(
-                                  '3D FLYOVER',
-                                  style: GoogleFonts.spaceGrotesk(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 1.0,
-                                    color: retroColors.accent,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  title,
-                                  style: GoogleFonts.spaceGrotesk(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: retroColors.textPrimary,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // HUD Toggle Button
-                        IconButton(
-                          icon: Icon(
-                            playbackState.isTelemetryVisible
-                                ? PhosphorIcons.chartBarFill
-                                : PhosphorIcons.chartBar,
-                            color: playbackState.isTelemetryVisible
-                                ? retroColors.accent
-                                : retroColors.textSecondary,
-                            size: 22,
-                          ),
-                          tooltip: 'Toggle Telemetry HUD',
-                          onPressed: () => controller.toggleTelemetry(),
-                        ),
-                        // Share Video Button
-                        IconButton(
-                          icon: Icon(
-                            PhosphorIcons.shareNetwork,
-                            color: retroColors.accent,
-                            size: 22,
-                          ),
-                          tooltip: 'Share Flyover Video',
-                          onPressed: () {
-                            controller.pause();
-                            FlyoverExportDialog.show(
-                              context: context,
-                              repaintKey: _repaintKey,
-                              controller: controller,
-                              run: widget.run,
-                            );
-                          },
-                        ),
-                      ],
-                    ),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      retroColors.background.withValues(alpha: 0.72),
+                      retroColors.background.withValues(alpha: 0.0),
+                    ],
                   ),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  MediaQuery.of(context).padding.top + 8,
+                  16,
+                  16,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _FlyoverCircleButton(
+                      colors: retroColors,
+                      icon: PhosphorIcons.arrowLeft,
+                      tooltip: 'Back',
+                      onTap: () {
+                        context.read<HapticsCubit>().lightImpact();
+                        AppNavigator.pop(context);
+                      },
+                    ),
+                    _FlyoverActionsPill(
+                      colors: retroColors,
+                      telemetryVisible: playbackState.isTelemetryVisible,
+                      onToggleTelemetry: () {
+                        context.read<HapticsCubit>().lightImpact();
+                        controller.toggleTelemetry();
+                      },
+                      onShare: () {
+                        context.read<HapticsCubit>().mediumImpact();
+                        controller.pause();
+                        FlyoverExportDialog.show(
+                          context: context,
+                          repaintKey: _repaintKey,
+                          controller: controller,
+                          run: widget.run,
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -249,4 +189,155 @@ class _RunFlyoverScreenState extends State<RunFlyoverScreen> {
     ),
   );
 }
+}
+
+class _FlyoverCircleButton extends StatefulWidget {
+  const _FlyoverCircleButton({
+    required this.colors,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final AppColors colors;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_FlyoverCircleButton> createState() => _FlyoverCircleButtonState();
+}
+
+class _FlyoverCircleButtonState extends State<_FlyoverCircleButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Tooltip(
+      message: widget.tooltip,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: (_pressed && !reduceMotion) ? 0.92 : 1.0,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOut,
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: widget.colors.surface.withValues(alpha: 0.65),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: widget.colors.border.withValues(alpha: 0.35),
+                    width: 1,
+                  ),
+                ),
+                child: Icon(
+                  widget.icon,
+                  color: widget.colors.textPrimary,
+                  size: 20,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FlyoverActionsPill extends StatelessWidget {
+  const _FlyoverActionsPill({
+    required this.colors,
+    required this.telemetryVisible,
+    required this.onToggleTelemetry,
+    required this.onShare,
+  });
+
+  final AppColors colors;
+  final bool telemetryVisible;
+  final VoidCallback onToggleTelemetry;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: colors.surface.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: colors.border.withValues(alpha: 0.35),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(999),
+                  ),
+                  onTap: onToggleTelemetry,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 10,
+                    ),
+                    child: Icon(
+                      telemetryVisible
+                          ? PhosphorIcons.chartBarFill
+                          : PhosphorIcons.chartBar,
+                      color: telemetryVisible
+                          ? colors.accent
+                          : colors.textSecondary,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 20,
+                color: colors.border.withValues(alpha: 0.35),
+              ),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(999),
+                  ),
+                  onTap: onShare,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 10,
+                    ),
+                    child: Icon(
+                      PhosphorIcons.shareNetwork,
+                      color: colors.accent,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

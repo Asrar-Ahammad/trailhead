@@ -42,6 +42,7 @@ import 'shared/state_management/global/distance_unit_cubit.dart';
 import 'shared/state_management/global/haptics_cubit_feedback.dart';
 import 'shared/state_management/global/navigation_cubit_main_tab.dart';
 import 'shared/state_management/global/onboarding_cubit.dart';
+import 'shared/state_management/global/profile_cubit_photo.dart';
 import 'shared/state_management/global/theme_mode_cubit.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import 'shared/state_management/global/goals_cubit_targets.dart';
@@ -107,6 +108,7 @@ void main() async {
         BlocProvider.value(value: getIt<HapticsCubit>()),
         BlocProvider.value(value: getIt<AudioCubit>()),
         BlocProvider.value(value: getIt<NavigationCubit>()),
+        BlocProvider.value(value: getIt<ProfilePhotoCubit>()),
         BlocProvider.value(value: getIt<AiConfigCubit>()),
         BlocProvider.value(value: getIt<RunTrackerCubit>()),
         BlocProvider.value(value: getIt<GoalsCubit>()),
@@ -225,6 +227,8 @@ class TrailheadApp extends StatelessWidget {
             themeMode: themeMode,
             theme: myTheme,
             darkTheme: AppThemes.darkTheme,
+            themeAnimationDuration: const Duration(milliseconds: 220),
+            themeAnimationCurve: Curves.easeOut,
             home: homeScreen,
             navigatorObservers: [
               SoundNavigatorObserver(playBackSound: audio.playSystemBack),

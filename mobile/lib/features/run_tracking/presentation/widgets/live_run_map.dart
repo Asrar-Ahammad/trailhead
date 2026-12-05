@@ -203,11 +203,6 @@ class _LiveRunMapState extends State<LiveRunMap> {
             children: [
               _buildTileLayer(brightness),
 
-              const RichAttributionWidget(
-                attributions: [],
-                showFlutterMapAttribution: false,
-              ),
-
               // Route polyline
               if (points.length >= 2)
                 PolylineLayer(
@@ -232,14 +227,6 @@ class _LiveRunMapState extends State<LiveRunMap> {
                     ),
                   ],
                 ),
-
-              // Attribution — required per OSM/Stadia terms
-              RichAttributionWidget(
-                attributions: [
-                  TextSourceAttribution('\u00a9 OpenStreetMap contributors'),
-                  TextSourceAttribution('\u00a9 Stadia Maps'),
-                ],
-              ),
             ],
           ),
 

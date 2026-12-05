@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:isar/isar.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,7 @@ import '../../shoes/data/models/shoe_isar.dart';
 import '../../run_tracking/data/models/daily_steps_isar.dart';
 import '../../stats/data/models/personal_record_isar.dart';
 import '../../stats/data/models/weekly_report_isar.dart';
+import '../../goals/data/models/goal_isar.dart';
 import '../../history/application/gpx_export_util.dart';
 
 class DataExportService {
@@ -29,12 +31,49 @@ class DataExportService {
     final steps = await isar.dailyStepsIsars.where().findAll();
     final prs = await isar.personalRecordIsars.where().findAll();
     final reports = await isar.weeklyReportIsars.where().findAll();
+    final goals = await isar.goalIsars.where().findAll();
+
+    final shoeImages = <String, Map<String, String>>{};
+    for (final shoe in shoes) {
+      final imageUrl = shoe.imageUrl;
+      final shoeId = shoe.clientShoeId;
+      if (shoeId != null &&
+          imageUrl != null &&
+          imageUrl.isNotEmpty &&
+          !imageUrl.startsWith('http://') &&
+          !imageUrl.startsWith('https://')) {
+        try {
+          final file = File(imageUrl);
+          if (await file.exists()) {
+            final bytes = await file.readAsBytes();
+            shoeImages[shoeId] = {
+              'fileName': p.basename(imageUrl),
+              'data': base64Encode(bytes),
+            };
+          }
+        } catch (_) {}
+      }
+    }
 
     final prefs = _preferences;
     final keys = prefs.getKeys();
     final prefsMap = <String, dynamic>{};
     for (final key in keys) {
       prefsMap[key] = prefs.get(key);
+    }
+
+    Map<String, String>? profilePhoto;
+    final profilePhotoPath = prefs.getString('user_profile_photo_path');
+    if (profilePhotoPath != null && profilePhotoPath.isNotEmpty) {
+      try {
+        final photoFile = File(profilePhotoPath);
+        if (await photoFile.exists()) {
+          profilePhoto = {
+            'fileName': p.basename(profilePhotoPath),
+            'data': base64Encode(await photoFile.readAsBytes()),
+          };
+        }
+      } catch (_) {}
     }
 
     return {
@@ -77,7 +116,9 @@ class DataExportService {
               'elevation': p.elevation,
               'timestamp': p.timestamp?.toIso8601String(),
               'accuracy': p.accuracy,
+              'speed': p.speed,
               'cadence': p.cadence,
+              'isPaused': p.isPaused,
               'sequence': p.sequence,
             },
           )
@@ -139,6 +180,19 @@ class DataExportService {
             },
           )
           .toList(),
+      'goals': goals
+          .map(
+            (g) => {
+              'key': g.key,
+              'dailyGoalMetric': g.dailyGoalMetric,
+              'dailyGoalTarget': g.dailyGoalTarget,
+              'monthlyGoalMetric': g.monthlyGoalMetric,
+              'monthlyGoalTarget': g.monthlyGoalTarget,
+            },
+          )
+          .toList(),
+      'shoeImages': shoeImages,
+      'profilePhoto': profilePhoto,
       'preferences': prefsMap,
     };
   }
