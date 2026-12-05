@@ -1,8 +1,11 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../../../shared/state_management/global/haptics_cubit_feedback.dart';
 import '../../../../shared/theme/app_colors.dart';
+import '../../../run_tracking/application/run_format_utils.dart';
 import '../../domain/flyover_timeline_model.dart';
 import '../../state_management/history_bloc_flyover_playback.dart';
 
@@ -35,17 +38,20 @@ class _FlyoverScrubberControlsState extends State<FlyoverScrubberControls> {
     final speed = widget.playbackState.speedMultiplier;
     final cameraMode = widget.playbackState.cameraMode;
 
+    final totalS = widget.timeline.totalDurationS.round();
+    final currentS = widget.playbackState.currentSample.elapsedS;
+
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(28),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 16.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 16.0),
             decoration: BoxDecoration(
-              color: retroColors.surface.withValues(alpha: 0.48),
-              borderRadius: BorderRadius.circular(24),
+              color: retroColors.surface.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: retroColors.border.withValues(alpha: 0.35),
                 width: 1,
@@ -55,6 +61,33 @@ class _FlyoverScrubberControlsState extends State<FlyoverScrubberControls> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        RunFormatUtils.formatDuration(currentS),
+                        style: GoogleFonts.spaceGrotesk(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: retroColors.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        RunFormatUtils.formatDuration(totalS),
+                        style: GoogleFonts.spaceGrotesk(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: retroColors.textSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
                 // 1. Mini Elevation Profile & Scrubber (Line-only scrubber needle without dot)
                 LayoutBuilder(
                   builder: (context, constraints) {
@@ -142,64 +175,104 @@ class _FlyoverScrubberControlsState extends State<FlyoverScrubberControls> {
                   },
                 ),
 
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
 
                 // 2. Playback Control Bar
-                Row(
-                  children: [
-                    // Speed multiplier button
-                    _buildPillButton(
-                      label: '${speed.toStringAsFixed(speed.truncateToDouble() == speed ? 0 : 1)}x',
-                      icon: PhosphorIcons.lightning,
-                      onTap: () => widget.controller.cycleSpeed(),
-                      colors: retroColors,
-                    ),
-
-                    const Spacer(),
-
-                    // Center Primary: Play / Pause and Rewind
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: Icon(PhosphorIcons.arrowCounterClockwise, color: retroColors.textSecondary, size: 18),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Restart',
-                          onPressed: () => widget.controller.restart(),
+                SizedBox(
+                  height: 48,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildPillButton(
+                              label:
+                                  '${speed.toStringAsFixed(speed.truncateToDouble() == speed ? 0 : 1)}x',
+                              icon: PhosphorIcons.lightning,
+                              onTap: () {
+                                context.read<HapticsCubit>().lightImpact();
+                                widget.controller.cycleSpeed();
+                              },
+                              colors: retroColors,
+                            ),
+                            const SizedBox(width: 6),
+                            Semantics(
+                              button: true,
+                              label: 'Restart playback',
+                              child: Tooltip(
+                                message: 'Restart playback',
+                                child: _TactilePress(
+                                  onTap: () {
+                                    context.read<HapticsCubit>().lightImpact();
+                                    widget.controller.restart();
+                                  },
+                                  child: Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: retroColors.surfaceRaised
+                                          .withValues(alpha: 0.72),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: retroColors.border.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      PhosphorIcons.arrowCounterClockwise,
+                                      color: retroColors.textSecondary,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 4),
-                        GestureDetector(
-                          onTap: () => widget.controller.togglePlay(),
+                      ),
+                      Align(
+                        alignment: Alignment.center,
+                        child: _TactilePress(
+                          onTap: () {
+                            context.read<HapticsCubit>().mediumImpact();
+                            widget.controller.togglePlay();
+                          },
                           child: Container(
-                            width: 46,
-                            height: 46,
+                            width: 48,
+                            height: 48,
                             decoration: BoxDecoration(
                               color: retroColors.accent,
                               shape: BoxShape.circle,
                             ),
                             child: Center(
                               child: Icon(
-                                isPlaying ? PhosphorIcons.pauseFill : PhosphorIcons.playFill,
-                                color: Colors.white,
+                                isPlaying
+                                    ? PhosphorIcons.pauseFill
+                                    : PhosphorIcons.playFill,
+                                color: retroColors.background,
                                 size: 22,
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-
-                    const Spacer(),
-
-                    // Camera Mode Switcher Dropdown Selector
-                    _buildCameraModeDropdown(
-                      currentMode: cameraMode,
-                      onSelect: (mode) => widget.controller.setCameraMode(mode),
-                      colors: retroColors,
-                    ),
-                  ],
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _buildCameraModeDropdown(
+                          currentMode: cameraMode,
+                          onSelect: (mode) {
+                            context.read<HapticsCubit>().lightImpact();
+                            widget.controller.setCameraMode(mode);
+                          },
+                          colors: retroColors,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -215,33 +288,30 @@ class _FlyoverScrubberControlsState extends State<FlyoverScrubberControls> {
     required VoidCallback onTap,
     required AppColors colors,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: colors.surfaceRaised.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.border.withValues(alpha: 0.4)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14, color: colors.accent),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: GoogleFonts.spaceGrotesk(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: colors.textPrimary,
-                ),
+    return _TactilePress(
+      onTap: onTap,
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(
+          color: colors.surfaceRaised.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: colors.border.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: colors.accent),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: GoogleFonts.spaceGrotesk(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: colors.textPrimary,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -336,10 +406,11 @@ class _FlyoverScrubberControlsState extends State<FlyoverScrubberControls> {
         );
       }).toList(),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
         decoration: BoxDecoration(
-          color: colors.surfaceRaised.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(12),
+          color: colors.surfaceRaised.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(color: colors.border.withValues(alpha: 0.4)),
         ),
         child: Row(
@@ -487,5 +558,40 @@ class _ElevationProfilePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ElevationProfilePainter old) {
     return old.progress != progress || old.samples.length != samples.length;
+  }
+}
+
+class _TactilePress extends StatefulWidget {
+  const _TactilePress({
+    required this.onTap,
+    required this.child,
+  });
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_TactilePress> createState() => _TactilePressState();
+}
+
+class _TactilePressState extends State<_TactilePress> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: (_pressed && !reduceMotion) ? 0.94 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
   }
 }

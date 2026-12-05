@@ -19,7 +19,7 @@ class MainActivity : FlutterActivity() {
         stepsChannel?.setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                 stopSteps()
-                for (type in listOf(Sensor.TYPE_STEP_DETECTOR, Sensor.TYPE_STEP_COUNTER)) {
+                for (type in listOf(Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR)) {
                     val sensor = sensors.getDefaultSensor(type) ?: continue
                     var lastCounter: Int? = null
                     val listener = object : SensorEventListener {
@@ -38,7 +38,7 @@ class MainActivity : FlutterActivity() {
                         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
                     }
                     try {
-                        if (sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)) {
+                        if (sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI, 0)) {
                             stepListener = listener
                             return
                         }

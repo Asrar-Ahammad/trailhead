@@ -32,7 +32,6 @@ import 'features/stats/data/models/weekly_report_isar.dart';
 import 'features/goals/data/models/goal_isar.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'features/notifications/domain/notifications_repository_streak_nudge.dart';
-import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'shared/theme/app_themes.dart';
 import 'shared/navigation/sound_navigator_observer.dart';
 import 'features/navigation/presentation/navigation_scaffold_main_tabs.dart';
@@ -42,6 +41,7 @@ import 'shared/state_management/global/distance_unit_cubit.dart';
 import 'shared/state_management/global/haptics_cubit_feedback.dart';
 import 'shared/state_management/global/navigation_cubit_main_tab.dart';
 import 'shared/state_management/global/onboarding_cubit.dart';
+import 'shared/state_management/global/profile_cubit_photo.dart';
 import 'shared/state_management/global/theme_mode_cubit.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import 'shared/state_management/global/goals_cubit_targets.dart';
@@ -58,17 +58,22 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FlutterForegroundTask.initCommunicationPort();
 
-  // Initialize Isar
+  // Initialize Isar (reuse existing instance if process was kept alive by foreground service)
   final dir = await getApplicationDocumentsDirectory();
-  final isar = await Isar.open([
-    RunIsarSchema,
-    RunPointIsarSchema,
-    ShoeIsarSchema,
-    DailyStepsIsarSchema,
-    PersonalRecordIsarSchema,
-    WeeklyReportIsarSchema,
-    GoalIsarSchema,
-  ], directory: dir.path);
+  final isar = Isar.getInstance() ??
+      await Isar.open(
+        [
+          RunIsarSchema,
+          RunPointIsarSchema,
+          ShoeIsarSchema,
+          DailyStepsIsarSchema,
+          PersonalRecordIsarSchema,
+          WeeklyReportIsarSchema,
+          GoalIsarSchema,
+        ],
+        directory: dir.path,
+        inspector: false,
+      );
 
   final prefs = await SharedPreferences.getInstance();
   final savedTheme = prefs.getString('themeMode');
@@ -86,7 +91,9 @@ void main() async {
   );
 
   try {
-    await getIt<NotificationsRepository>().initialize();
+    await getIt<NotificationsRepository>().initialize().timeout(
+      const Duration(seconds: 4),
+    );
   } catch (error, stackTrace) {
     debugPrint('Notification initialization error: $error\n$stackTrace');
   }
@@ -100,6 +107,7 @@ void main() async {
         BlocProvider.value(value: getIt<HapticsCubit>()),
         BlocProvider.value(value: getIt<AudioCubit>()),
         BlocProvider.value(value: getIt<NavigationCubit>()),
+        BlocProvider.value(value: getIt<ProfilePhotoCubit>()),
         BlocProvider.value(value: getIt<AiConfigCubit>()),
         BlocProvider.value(value: getIt<RunTrackerCubit>()),
         BlocProvider.value(value: getIt<GoalsCubit>()),
@@ -194,13 +202,6 @@ class TrailheadApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themeMode = context.watch<ThemeModeCubit>().state;
-    final isDark =
-        themeMode == ThemeMode.dark ||
-        (themeMode == ThemeMode.system &&
-            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-                Brightness.dark);
-
-    final initTheme = isDark ? AppThemes.darkTheme : AppThemes.lightTheme;
     final audio = context.read<AudioCubit>();
     final hasSeenOnboarding = context.watch<OnboardingCubit>().state;
 
@@ -209,21 +210,18 @@ class TrailheadApp extends StatelessWidget {
         : const OnboardingScreen();
 
     return WithForegroundTask(
-      child: ThemeProvider(
-        initTheme: initTheme,
-        builder: (context, myTheme) {
-          return MaterialApp(
-            title: 'Trailhead',
-            debugShowCheckedModeBanner: false,
-            themeMode: themeMode,
-            theme: myTheme,
-            darkTheme: AppThemes.darkTheme,
-            home: homeScreen,
-            navigatorObservers: [
-              SoundNavigatorObserver(playBackSound: audio.playSystemBack),
-            ],
-          );
-        },
+      child: MaterialApp(
+        title: 'Trailhead',
+        debugShowCheckedModeBanner: false,
+        themeMode: themeMode,
+        theme: AppThemes.lightTheme,
+        darkTheme: AppThemes.darkTheme,
+        themeAnimationDuration: const Duration(milliseconds: 220),
+        themeAnimationCurve: Curves.easeOut,
+        home: homeScreen,
+        navigatorObservers: [
+          SoundNavigatorObserver(playBackSound: audio.playSystemBack),
+        ],
       ),
     );
   }

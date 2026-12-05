@@ -191,6 +191,8 @@ class StaticRouteMap extends StatelessWidget {
                   points: renderPoints,
                   strokeWidth: 3.5,
                   color: colors.accent,
+                  strokeCap: StrokeCap.round,
+                  strokeJoin: StrokeJoin.round,
                 ),
               ],
             ),
@@ -308,14 +310,6 @@ class StaticRouteMap extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-
-          if (showBaseMap)
-            const RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution('© OpenStreetMap contributors'),
-              ],
-              showFlutterMapAttribution: false,
             ),
         ],
       ),

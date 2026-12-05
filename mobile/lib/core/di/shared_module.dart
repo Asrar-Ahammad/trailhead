@@ -26,6 +26,10 @@ import '../../shared/state_management/global/distance_unit_cubit.dart';
 import '../../shared/state_management/global/haptics_cubit_feedback.dart';
 import '../../shared/state_management/global/navigation_cubit_main_tab.dart';
 import '../../shared/state_management/global/onboarding_cubit.dart';
+import '../../features/profile/data/profile_repository_implementation_photo.dart';
+import '../../features/profile/data/profile_service_photo.dart';
+import '../../features/profile/domain/profile_repository_photo.dart';
+import '../../shared/state_management/global/profile_cubit_photo.dart';
 import '../../shared/state_management/global/theme_mode_cubit.dart';
 
 class SharedModule {
@@ -42,6 +46,14 @@ class SharedModule {
     _registerOnboarding(getIt);
     getIt.registerLazySingleton<DistanceUnitCubit>(DistanceUnitCubit.new);
     getIt.registerLazySingleton<NavigationCubit>(NavigationCubit.new);
+    getIt.registerLazySingleton<ProfilePhotoService>(ProfilePhotoService.new);
+    getIt.registerLazySingleton<ProfilePhotoRepository>(
+      () => ProfilePhotoRepositoryImpl(getIt(), getIt()),
+    );
+    getIt.registerLazySingleton<ProfilePhotoCubit>(
+      () => ProfilePhotoCubit(getIt()),
+      dispose: (cubit) => cubit.close(),
+    );
     _registerAi(getIt);
   }
 

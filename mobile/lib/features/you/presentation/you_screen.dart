@@ -22,10 +22,7 @@ class YouScreen extends StatelessWidget {
   const YouScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => context.read<CreateYouBloc>()(),
-    child: const _YouContent(),
-  );
+  Widget build(BuildContext context) => const _YouContent();
 }
 
 class _YouContent extends StatefulWidget {
@@ -37,6 +34,7 @@ class _YouContent extends StatefulWidget {
 class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   int _lastSoundIndex = 0;
+  int _currentTabIndex = 0;
 
   @override
   void initState() {
@@ -46,6 +44,13 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
     // This fires the sound the instant the swipe crosses the 50% midpoint
     // (animation.value.round() changes) — same responsiveness as a tap.
     _tabController.animation!.addListener(_onAnimationChanged);
+    _tabController.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (_tabController.index == _currentTabIndex) return;
+    _currentTabIndex = _tabController.index;
+    context.read<YouBloc>().add(ChangeYouTab(_currentTabIndex));
   }
 
   void _onAnimationChanged() {
@@ -75,6 +80,7 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.animation!.removeListener(_onAnimationChanged);
     _tabController.dispose();
     super.dispose();
@@ -88,21 +94,39 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
     final historyAsync = context.watch<HistoryActivitiesCubit>().state;
     final prsAsync = context.watch<StatsRecordsCubit>().state;
 
-    final selectedIds = context.watch<YouBloc>().state.selected;
-    final isDeleting = context.watch<YouBloc>().state.deleting;
+    final youState = context.watch<YouBloc>().state;
+    final selectedIds = youState.selected;
+    final isDeleting = youState.deleting;
 
     return BlocListener<YouBloc, YouState>(
       listener: (context, state) {
         if (state.error case final error?) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+        } else if (state.importMessage case final message?) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
         }
       },
-      child: _buildScreen(context, retroColors, isDarkMode, historyAsync, prsAsync, selectedIds, isDeleting),
+      child: _buildScreen(
+        context,
+        retroColors,
+        isDarkMode,
+        historyAsync,
+        prsAsync,
+        selectedIds,
+        isDeleting,
+      ),
     );
   }
 
-  Widget _buildScreen(BuildContext context, AppColors retroColors, bool isDarkMode,
-      AsyncValue<List<RunIsar>> historyAsync, AsyncValue<RecordGroup> prsAsync, Set<int> selectedIds, bool isDeleting) {
+  Widget _buildScreen(
+    BuildContext context,
+    AppColors retroColors,
+    bool isDarkMode,
+    AsyncValue<List<RunIsar>> historyAsync,
+    AsyncValue<RecordGroup> prsAsync,
+    Set<int> selectedIds,
+    bool isDeleting,
+  ) {
     return Scaffold(
         backgroundColor: retroColors.background,
         extendBodyBehindAppBar: true,

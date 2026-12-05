@@ -11,6 +11,7 @@ import '../../../shared/state_management/global/shoes_cubit_inventory.dart';
 import '../../shoes/domain/shoes_repository_inventory.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -49,16 +50,19 @@ class RunDetailScreen extends StatefulWidget {
 class _RunDetailScreenState extends State<RunDetailScreen> {
   late final HistoryRouteBloc _route;
   late final HistoryActionsBloc _actions;
+  late final ScrollController _scrollController;
 
   @override
   void initState() {
     super.initState();
     _route = context.read<CreateHistoryRouteBloc>()(widget.run.clientRunId);
     _actions = context.read<CreateHistoryActionsBloc>()(widget.run, _route);
+    _scrollController = ScrollController();
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _actions.close();
     _route.close();
     super.dispose();
@@ -145,316 +149,40 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
     final isDeleting = busy == HistoryAction.delete;
     final isExporting = busy == HistoryAction.exportGpx;
 
-    final activityStr = (run.activityType ?? 'run').toUpperCase();
+    final topPadding = MediaQuery.of(context).padding.top;
+    final baseMapHeight = 400.0 + topPadding;
+    const minMapHeight = 0.0;
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDarkMode ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDarkMode ? Brightness.dark : Brightness.light,
+    );
 
-    return Stack(
-      children: [
-        Scaffold(
-          backgroundColor: retroColors.background,
-          extendBodyBehindAppBar: true,
-          appBar: AppBar(
-            title: Text(
-              'ACTIVITY // $activityStr',
-              style: GoogleFonts.spaceGrotesk(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.5,
-                color: retroColors.textPrimary,
-              ),
-            ),
-            backgroundColor: retroColors.surface.withValues(alpha: 0.8),
-            elevation: 0,
-            flexibleSpace: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.transparent,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: retroColors.border.withValues(alpha: 0.3),
-                        width: 1,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            leading: IconButton(
-              icon: Icon(
-                PhosphorIcons.arrowLeft,
-                color: retroColors.textPrimary,
-              ),
-              onPressed: () => AppNavigator.pop(context),
-            ),
-            actions: [
-              IconButton(
-                icon: Icon(
-                  PhosphorIcons.shareNetwork,
-                  color: retroColors.textPrimary,
-                ),
-                tooltip: 'Share Activity',
-                onPressed: () async {
-                  if (run.clientRunId == null) return;
-                  List<LatLng> latLngPoints;
-                  try {
-                    latLngPoints = HistoryRouteBloc.coordinates(
-                      await _route.load(),
-                    );
-                  } catch (_) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Could not load the activity route.'),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  if (context.mounted) {
-                    AppNavigator.push(
-                      context,
-                      AppNavigator.materialPageRoute(
-                        builder: (_) =>
-                            ShareActivityScreen(run: run, points: latLngPoints),
-                      ),
-                    );
-                  }
-                },
-              ),
-              PopupMenuButton<String>(
-                icon: Icon(
-                  PhosphorIcons.dotsThreeVertical,
-                  color: retroColors.textPrimary,
-                ),
-                color: retroColors.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(
-                    color: retroColors.border.withValues(alpha: 0.3),
-                    width: 1,
-                  ),
-                ),
-                onSelected: (value) async {
-                  if (value == 'download_gpx') {
-                    context.read<HapticsCubit>().lightImpact();
-                    _actions.add(HistoryAction.exportGpx);
-                  } else if (value == 'delete') {
-                    final confirm = await AppNavigator.dialog<bool>(
-                      context,
-                      (context) => AlertDialog(
-                        backgroundColor: retroColors.surface,
-                        title: Text(
-                          'Delete Workout?',
-                          style: AppTextStyles.title(
-                            color: retroColors.textPrimary,
-                          ),
-                        ),
-                        content: Text(
-                          'This workout data will be permanently removed.',
-                          style: AppTextStyles.bodyMedium(
-                            color: retroColors.textSecondary,
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => AppNavigator.pop(context, false),
-                            child: Text(
-                              'Cancel',
-                              style: AppTextStyles.bodyMediumBold(
-                                color: retroColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => AppNavigator.pop(context, true),
-                            child: Text(
-                              'Delete',
-                              style: AppTextStyles.bodyMediumBold(
-                                color: retroColors.error,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-
-                    if (confirm == true && mounted)
-                      _actions.add(HistoryAction.delete);
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'download_gpx',
-                    child: Row(
-                      children: [
-                        Icon(
-                          PhosphorIcons.downloadSimple,
-                          color: retroColors.textPrimary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Download GPX',
-                          style: AppTextStyles.bodyMedium(
-                            color: retroColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(
-                          PhosphorIcons.trash,
-                          color: retroColors.error,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Delete Run',
-                          style: AppTextStyles.bodyMedium(
-                            color: retroColors.error,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          body: SingleChildScrollView(
-            padding: EdgeInsets.only(
-              top: MediaQuery.of(context).padding.top + kToolbarHeight + 16.0,
-              left: 16.0,
-              right: 16.0,
-              bottom: 32.0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: retroColors.background,
+            extendBodyBehindAppBar: true,
+            body: Stack(
               children: [
-                // 1. Hero Monochrome Route Map
-                Container(
-                  height: 260,
-                  decoration: BoxDecoration(
-                    color: retroColors.surfaceRaised,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: retroColors.border.withValues(alpha: 0.6),
-                      width: 1,
-                    ),
+                SingleChildScrollView(
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.only(
+                    top: baseMapHeight,
+                    bottom: 32.0,
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: pointsAsync.when(
-                      data: (points) => points.isEmpty
-                          ? Center(
-                              child: Text(
-                                'No GPS route recorded',
-                                style: AppTextStyles.bodyMedium(
-                                  color: retroColors.textSecondary,
-                                ),
-                              ),
-                            )
-                          : Stack(
-                              children: [
-                                Positioned.fill(
-                                  child: StaticRouteMap(
-                                    points: points,
-                                    interactive: true,
-                                    isMonochrome: true,
-                                    showKilometerMarkers: true,
-                                    useMiles: useMiles,
-                                  ),
-                                ),
-                                if (points.length > 1) Positioned(
-                                  right: 12,
-                                  bottom: 12,
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      onTap: () async {
-                                        final rawPoints =
-                                            rawPointsAsync.valueOrNull ?? [];
-                                        if (context.mounted &&
-                                            rawPoints.isNotEmpty) {
-                                          AppNavigator.push(
-                                            context,
-                                            AppNavigator.materialPageRoute(
-                                              builder: (_) => RunFlyoverScreen(
-                                                run: run,
-                                                points: rawPoints,
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      borderRadius: BorderRadius.circular(20),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: retroColors.surface.withValues(
-                                            alpha: 0.88,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            20,
-                                          ),
-                                          border: Border.all(
-                                            color: retroColors.accent
-                                                .withValues(alpha: 0.8),
-                                            width: 1.2,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              PhosphorIcons.playFill,
-                                              size: 13,
-                                              color: retroColors.accent,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              '3D FLYOVER',
-                                              style: GoogleFonts.spaceGrotesk(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.bold,
-                                                letterSpacing: 0.8,
-                                                color: retroColors.textPrimary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                      loading: () => Center(
-                        child: CircularProgressIndicator(
-                          color: retroColors.accent,
-                        ),
-                      ),
-                      error: (_, __) => Center(
-                        child: Text(
-                          'Map error',
-                          style: AppTextStyles.bodyMedium(
-                            color: retroColors.error,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
 
                 // 2. Header Info: Date, Title & Weather
                 Row(
@@ -689,14 +417,16 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
                 Builder(
                   builder: (context) {
+                    final rawPoints = rawPointsAsync.valueOrNull ?? const <RunPointIsar>[];
                     final route = hasRouteDistance
-                        ? rawPointsAsync.valueOrNull ?? []
+                        ? rawPoints
                         : const <RunPointIsar>[];
+                    final effectiveCadence = _resolveCadence(run, rawPoints);
                     final metrics = activityBiometrics(
                       storedPace: run.avgGapSPerKm,
                       storedElevation: run.elevationGainM,
                       steps: run.stepCount,
-                      cadence: run.avgCadenceSpm,
+                      cadence: effectiveCadence,
                       duration: run.durationS,
                       route: route
                           .map(
@@ -753,7 +483,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                           retroColors,
                           PhosphorIcons.footprints,
                           'Cadence',
-                          _metricLabel(run.avgCadenceSpm, 0, 'spm'),
+                          _metricLabel(effectiveCadence, 0, 'spm'),
                         ),
                         HistoryBiometricTile(
                           retroColors,
@@ -895,8 +625,35 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                   ),
                   error: (_, __) => const SizedBox.shrink(),
                 ),
-              ],
-            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: _buildParallaxHeroMap(
+                  context: context,
+                  retroColors: retroColors,
+                  run: run,
+                  pointsAsync: pointsAsync,
+                  rawPointsAsync: rawPointsAsync,
+                  useMiles: useMiles,
+                  topPadding: topPadding,
+                  baseMapHeight: baseMapHeight,
+                  minMapHeight: minMapHeight,
+                ),
+              ),
+              Positioned(
+                top: topPadding + 8,
+                left: 16,
+                right: 16,
+                child: _buildFloatingTopBar(context, retroColors, run),
+              ),
+            ],
           ),
         ),
         if (isDeleting || isExporting)
@@ -923,8 +680,470 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
             ),
           ),
       ],
+    ),
     );
   }
+
+  Widget _buildParallaxHeroMap({
+    required BuildContext context,
+    required AppColors retroColors,
+    required RunIsar run,
+    required AsyncValue<List<LatLng>> pointsAsync,
+    required AsyncValue<List<RunPointIsar>> rawPointsAsync,
+    required bool useMiles,
+    required double topPadding,
+    required double baseMapHeight,
+    required double minMapHeight,
+  }) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final staticMapLayer = pointsAsync.when(
+      data: (points) => points.isEmpty
+          ? Center(
+              child: Padding(
+                padding: EdgeInsets.only(top: topPadding),
+                child: Text(
+                  'No GPS route recorded',
+                  style: AppTextStyles.bodyMedium(
+                    color: retroColors.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          : SizedBox(
+              height: baseMapHeight,
+              width: double.infinity,
+              child: StaticRouteMap(
+                points: points,
+                interactive: true,
+                isMonochrome: true,
+                showKilometerMarkers: true,
+                useMiles: useMiles,
+              ),
+            ),
+      loading: () => Center(
+        child: Padding(
+          padding: EdgeInsets.only(top: topPadding),
+          child: CircularProgressIndicator(color: retroColors.accent),
+        ),
+      ),
+      error: (_, __) => Center(
+        child: Padding(
+          padding: EdgeInsets.only(top: topPadding),
+          child: Text(
+            'Map error',
+            style: AppTextStyles.bodyMedium(color: retroColors.error),
+          ),
+        ),
+      ),
+    );
+
+    final bottomGradient = IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              retroColors.background.withValues(alpha: 0.0),
+              retroColors.background.withValues(alpha: 0.75),
+              retroColors.background,
+            ],
+            stops: const [0.0, 0.65, 1.0],
+          ),
+        ),
+      ),
+    );
+
+    final hasFlyover = (pointsAsync.valueOrNull?.length ?? 0) > 1;
+
+    return AnimatedBuilder(
+      animation: _scrollController,
+      child: staticMapLayer,
+      builder: (context, mapChild) {
+        final offset = _scrollController.hasClients
+            ? _scrollController.offset
+            : 0.0;
+        final currentHeight = offset < 0
+            ? baseMapHeight - offset
+            : (baseMapHeight - offset).clamp(minMapHeight, baseMapHeight);
+        if (currentHeight <= 0) {
+          return Offstage(offstage: true, child: mapChild);
+        }
+
+        final collapseProgress =
+            (offset.clamp(0.0, baseMapHeight - minMapHeight) /
+                    (baseMapHeight - minMapHeight))
+                .clamp(0.0, 1.0);
+        final parallaxOffset = reduceMotion
+            ? 0.0
+            : offset.clamp(0.0, baseMapHeight - minMapHeight) * 0.35;
+        final stretchScale =
+            offset < 0 ? (currentHeight / baseMapHeight) : 1.0;
+
+        return SizedBox(
+          height: currentHeight,
+          width: double.infinity,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: retroColors.surfaceRaised),
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: OverflowBox(
+                      minHeight: baseMapHeight,
+                      maxHeight: baseMapHeight,
+                      alignment: Alignment.topCenter,
+                      child: Transform.translate(
+                        offset: Offset(0, -parallaxOffset),
+                        child: Transform.scale(
+                          scale: stretchScale,
+                          alignment: Alignment.topCenter,
+                          child: mapChild,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 72,
+                    child: bottomGradient,
+                  ),
+                  if (hasFlyover)
+                    Positioned(
+                      right: 16,
+                      bottom: 20,
+                      child: IgnorePointer(
+                        ignoring: collapseProgress > 0.5,
+                        child: Opacity(
+                          opacity: (1.0 - collapseProgress * 2).clamp(0.0, 1.0),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () async {
+                                final rawPoints =
+                                    rawPointsAsync.valueOrNull ?? [];
+                                if (context.mounted && rawPoints.isNotEmpty) {
+                                  AppNavigator.push(
+                                    context,
+                                    AppNavigator.materialPageRoute(
+                                      builder: (_) => RunFlyoverScreen(
+                                        run: run,
+                                        points: rawPoints,
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: retroColors.surface.withValues(
+                                    alpha: 0.92,
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: retroColors.accent.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      PhosphorIcons.playFill,
+                                      size: 13,
+                                      color: retroColors.accent,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '3D FLYOVER',
+                                      style: GoogleFonts.spaceGrotesk(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.8,
+                                        color: retroColors.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFloatingTopBar(
+    BuildContext context,
+    AppColors retroColors,
+    RunIsar run,
+  ) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _buildCircularBackButton(context, retroColors),
+        _buildActionsPill(context, retroColors, run),
+      ],
+    );
+  }
+
+  Widget _buildCircularBackButton(BuildContext context, AppColors retroColors) {
+    return ClipOval(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Material(
+          color: retroColors.surface.withValues(alpha: 0.65),
+          shape: CircleBorder(
+            side: BorderSide(
+              color: retroColors.border.withValues(alpha: 0.35),
+              width: 1,
+            ),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => AppNavigator.pop(context),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                PhosphorIcons.arrowLeft,
+                color: retroColors.textPrimary,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionsPill(
+    BuildContext context,
+    AppColors retroColors,
+    RunIsar run,
+  ) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: retroColors.surface.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: retroColors.border.withValues(alpha: 0.35),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Tooltip(
+                message: 'Share activity',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: const BorderRadius.horizontal(
+                      left: Radius.circular(24),
+                    ),
+                    onTap: () => _onSharePressed(context, run),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Icon(
+                        PhosphorIcons.shareNetwork,
+                        color: retroColors.textPrimary,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 20,
+                color: retroColors.border.withValues(alpha: 0.35),
+              ),
+              PopupMenuButton<String>(
+                padding: EdgeInsets.zero,
+                color: retroColors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: retroColors.border.withValues(alpha: 0.3),
+                    width: 1,
+                  ),
+                ),
+                onSelected: (value) =>
+                    _onMenuSelected(context, retroColors, value),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'download_gpx',
+                    child: Row(
+                      children: [
+                        Icon(
+                          PhosphorIcons.downloadSimple,
+                          color: retroColors.textPrimary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Download GPX',
+                          style: AppTextStyles.bodyMedium(
+                            color: retroColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(
+                          PhosphorIcons.trash,
+                          color: retroColors.error,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Delete Run',
+                          style: AppTextStyles.bodyMedium(
+                            color: retroColors.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Icon(
+                    PhosphorIcons.dotsThreeVertical,
+                    color: retroColors.textPrimary,
+                    size: 20,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onSharePressed(BuildContext context, RunIsar run) async {
+    if (run.clientRunId == null) return;
+    List<LatLng> latLngPoints;
+    try {
+      latLngPoints = HistoryRouteBloc.coordinates(await _route.load());
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not load the activity route.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (context.mounted) {
+      AppNavigator.push(
+        context,
+        AppNavigator.materialPageRoute(
+          builder: (_) => ShareActivityScreen(run: run, points: latLngPoints),
+        ),
+      );
+    }
+  }
+
+  Future<void> _onMenuSelected(
+    BuildContext context,
+    AppColors retroColors,
+    String value,
+  ) async {
+    if (value == 'download_gpx') {
+      context.read<HapticsCubit>().lightImpact();
+      _actions.add(HistoryAction.exportGpx);
+    } else if (value == 'delete') {
+      final confirm = await AppNavigator.dialog<bool>(
+        context,
+        (context) => AlertDialog(
+          backgroundColor: retroColors.surface,
+          title: Text(
+            'Delete Workout?',
+            style: AppTextStyles.title(color: retroColors.textPrimary),
+          ),
+          content: Text(
+            'This workout data will be permanently removed.',
+            style: AppTextStyles.bodyMedium(color: retroColors.textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => AppNavigator.pop(context, false),
+              child: Text(
+                'Cancel',
+                style: AppTextStyles.bodyMediumBold(
+                  color: retroColors.textSecondary,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => AppNavigator.pop(context, true),
+              child: Text(
+                'Delete',
+                style: AppTextStyles.bodyMediumBold(color: retroColors.error),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (confirm == true && mounted) {
+        _actions.add(HistoryAction.delete);
+      }
+    }
+  }
+}
+
+double? _resolveCadence(RunIsar run, List<RunPointIsar> points) {
+  if (run.avgCadenceSpm != null && run.avgCadenceSpm! > 0) {
+    return run.avgCadenceSpm;
+  }
+  if ((run.stepCount ?? 0) > 0 && (run.durationS ?? 0) > 0) {
+    return run.stepCount! * 60.0 / run.durationS!;
+  }
+  final cadences = points
+      .map((p) => p.cadence)
+      .whereType<int>()
+      .where((c) => c > 0)
+      .toList(growable: false);
+  if (cadences.isEmpty) return null;
+  final total = cadences.reduce((a, b) => a + b);
+  return total / cadences.length;
 }
 
 String _metricLabel(double? value, int decimals, String unit) =>

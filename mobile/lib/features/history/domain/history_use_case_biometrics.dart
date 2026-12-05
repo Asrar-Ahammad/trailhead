@@ -27,8 +27,9 @@ ActivityBiometrics activityBiometrics({
         ).elevationGain
       : storedElevation,
   steps:
-      steps ??
-      ((cadence ?? 0) > 0 && (duration ?? 0) > 0
-          ? (cadence! * duration! / 60).round()
-          : null),
+      (steps != null && steps > 0)
+          ? steps
+          : ((cadence ?? 0) > 0 && (duration ?? 0) > 0
+                ? (cadence! * duration! / 60).round()
+                : steps),
 );

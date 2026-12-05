@@ -6,6 +6,10 @@ import '../../features/history/state_management/history_bloc_route_points.dart';
 import '../../features/history/data/history_service_gpx_export.dart';
 import '../../features/stats/state_management/stats_bloc_edit_record.dart';
 import '../../features/stats/state_management/stats_bloc_weekly_reports.dart';
+import '../../features/you/data/you_repository_implementation_gpx_import.dart';
+import '../../features/you/data/you_service_gpx_import.dart';
+import '../../features/you/domain/you_repository_gpx_import.dart';
+import '../../features/you/domain/you_use_case_import_gpx.dart';
 import '../../features/you/state_management/you_bloc_activity_actions.dart';
 import '../../features/you/state_management/you_bloc_activity_period.dart';
 import '../../features/run_tracking/data/run_tracking_repository_daily_steps.dart';
@@ -33,6 +37,7 @@ import 'package:isar/isar.dart';
 import '../../shared/state_management/global/ai_config_cubit.dart';
 import '../../shared/state_management/global/audio_cubit_ui_sounds.dart';
 import '../../shared/state_management/global/haptics_cubit_feedback.dart';
+import '../../shared/state_management/global/profile_cubit_photo.dart';
 
 import '../../features/chat/data/chat_repository_implementation_coach_conversation.dart';
 import '../../features/chat/data/chat_service_coach_reply.dart';
@@ -188,8 +193,20 @@ class FeatureModule {
   }
 
   static void _registerYou(GetIt getIt) {
+    getIt.registerLazySingleton<YouGpxImportService>(
+      () => YouGpxImportService(getIt<RunHistoryRepository>()),
+    );
+    getIt.registerLazySingleton<YouGpxImportRepository>(
+      () => YouGpxImportRepositoryImpl(getIt<YouGpxImportService>()),
+    );
+    getIt.registerLazySingleton<ImportGpxActivities>(
+      () => ImportGpxActivities(getIt<YouGpxImportRepository>()),
+    );
     getIt.registerFactory<YouBloc>(
-      () => YouBloc(getIt<RunHistoryRepository>().deleteRuns),
+      () => YouBloc(
+        getIt<RunHistoryRepository>().deleteRuns,
+        getIt<ImportGpxActivities>(),
+      ),
     );
     getIt.registerLazySingleton<DailyStepsRepository>(
       () => DailyStepsRepository(getIt()),
@@ -356,6 +373,7 @@ class FeatureModule {
           getIt<AudioCubit>().reloadPreference();
           getIt<HapticsCubit>().reloadPreference();
           getIt<GoalsCubit>().reload();
+          getIt<ProfilePhotoCubit>().reloadPreference();
         },
       ),
     );

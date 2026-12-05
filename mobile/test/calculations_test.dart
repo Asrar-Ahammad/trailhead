@@ -45,6 +45,58 @@ void main() {
       );
     });
 
+    test('records active route points at finer spacing on straight and turning paths', () {
+      // Straight path: requires >= 4m even if accuracy is 15m
+      expect(
+        TrackingCalcs.confirmsRoutePoint(
+          distanceM: 3.5,
+          elapsedSeconds: 2,
+          accuracyM: 15,
+        ),
+        isFalse,
+      );
+      expect(
+        TrackingCalcs.confirmsRoutePoint(
+          distanceM: 4.5,
+          elapsedSeconds: 2,
+          accuracyM: 15,
+        ),
+        isTrue,
+      );
+
+      // Turning >= 20 degrees: accepts >= 2.5m so corners are plotted
+      expect(
+        TrackingCalcs.confirmsRoutePoint(
+          distanceM: 2.8,
+          elapsedSeconds: 2,
+          accuracyM: 15,
+          bearingChangeDeg: 45,
+        ),
+        isTrue,
+      );
+
+      // Rejects small drift when accuracy is noisy (20-30 m)
+      expect(
+        TrackingCalcs.confirmsRoutePoint(
+          distanceM: 4.5,
+          elapsedSeconds: 2,
+          accuracyM: 25,
+        ),
+        isFalse,
+      );
+
+      // Still rejects GPS jumps (> 12 m/s)
+      expect(
+        TrackingCalcs.confirmsRoutePoint(
+          distanceM: 30,
+          elapsedSeconds: 1,
+          accuracyM: 10,
+          bearingChangeDeg: 30,
+        ),
+        isFalse,
+      );
+    });
+
     test('keeps time and measured steps without inventing GPS metrics', () {
       const metrics = SessionMetrics(
         distance: 0,

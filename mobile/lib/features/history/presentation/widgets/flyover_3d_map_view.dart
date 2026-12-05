@@ -478,7 +478,7 @@ class _Flyover3DMapViewState extends State<Flyover3DMapView> {
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeOutCubic,
               right: 16,
-              bottom: MediaQuery.of(context).padding.bottom + 170,
+              bottom: MediaQuery.of(context).padding.bottom + 196,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,

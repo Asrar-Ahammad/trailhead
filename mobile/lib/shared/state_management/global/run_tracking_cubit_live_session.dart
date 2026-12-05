@@ -43,6 +43,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   StreamSubscription<int>? _stepSubscription;
 
   Position? _lastPosition;
+  Position? _previousPosition;
   int _pointSequence = 0;
   double _distanceM = 0.0;
   int _durationS = 0;
@@ -436,6 +437,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     _lastSplitTimeS = 0;
     _lastSplitDistanceM = 0.0;
     _lastPosition = null;
+    _previousPosition = null;
     _lastRecordedAt = now;
 
     final newRun = RunIsar()
@@ -505,7 +507,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
         if (windowSeconds >= 5) {
           final deltaSteps = _currentSteps - _cadenceWindowSteps;
           final computed = ((deltaSteps / windowSeconds) * 60).round();
-          _currentCadence = (computed >= 60 && computed <= 300) ? computed : 0;
+          _currentCadence = (computed >= 20 && computed <= 300) ? computed : 0;
           _cadenceWindowSteps = _currentSteps;
           _cadenceWindowStart = now;
         }
@@ -589,17 +591,47 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     );
     final elapsedSeconds =
         position.timestamp.difference(anchor.timestamp).inMilliseconds / 1000;
-    if (!TrackingCalcs.confirmsMovement(
-      distanceM: distance,
-      elapsedSeconds: elapsedSeconds,
-      previousAccuracyM: anchor.accuracy,
-      accuracyM: position.accuracy,
-    )) {
-      return;
+    if (_pointSequence == 0) {
+      if (!TrackingCalcs.confirmsMovement(
+        distanceM: distance,
+        elapsedSeconds: elapsedSeconds,
+        previousAccuracyM: anchor.accuracy,
+        accuracyM: position.accuracy,
+      )) {
+        return;
+      }
+      // Keep the initial fix off the saved route until travel is confirmed.
+      _recordPoint(anchor, speed: 0);
+      _previousPosition = anchor;
+    } else {
+      double? bearingChangeDeg;
+      final prev = _previousPosition;
+      if (prev != null) {
+        final prevBearing = TrackingCalcs.calculateBearing(
+          prev.latitude,
+          prev.longitude,
+          anchor.latitude,
+          anchor.longitude,
+        );
+        final currBearing = TrackingCalcs.calculateBearing(
+          anchor.latitude,
+          anchor.longitude,
+          position.latitude,
+          position.longitude,
+        );
+        bearingChangeDeg = TrackingCalcs.bearingDelta(prevBearing, currBearing);
+      }
+      if (!TrackingCalcs.confirmsRoutePoint(
+        distanceM: distance,
+        elapsedSeconds: elapsedSeconds,
+        accuracyM: position.accuracy,
+        bearingChangeDeg: bearingChangeDeg,
+      )) {
+        return;
+      }
+      _previousPosition = anchor;
     }
 
-    // Keep the initial fix off the saved route until travel is confirmed.
-    if (_pointSequence == 0) _recordPoint(anchor, speed: 0);
     _distanceM += distance;
     _lastPosition = position;
     _lastRecordedAt = position.timestamp;
@@ -659,6 +691,10 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   }
 
   Future<void> _ensureStepStream({bool requestPermission = false}) async {
+    if (requestPermission && !state.stepsAvailable && _stepSubscription != null) {
+      await _stepSubscription?.cancel();
+      _stepSubscription = null;
+    }
     if (_stepSubscription != null || _checkingSteps || isClosed) return;
     _checkingSteps = true;
     try {
@@ -778,6 +814,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     if (state.status != 'paused' || _changingWorkout) return;
 
     _lastPosition = null;
+    _previousPosition = null;
     _lastRecordedAt = DateTime.now();
     emit(state.copyWith(status: 'running'));
     if (_runTimer == null) _startTimerAndStreams();
