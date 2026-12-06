@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_route_map.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import '../../../../shared/theme/app_colors.dart';
+import '../../domain/route_polyline_smoother.dart';
 import '../../domain/run_tracking_use_case_calculations.dart';
 import '../../state_management/run_tracking_bloc_heading.dart';
 import 'location_markers.dart';
@@ -40,6 +41,39 @@ class _LiveRunMapState extends State<LiveRunMap> {
   /// Falls to true after 12 s to guarantee the locating overlay is
   /// always dismissed even when GPS is completely unavailable.
   bool _locationTimedOut = false;
+
+  int _cachedPointCount = -1;
+  LatLng? _cachedLastPoint;
+  LatLng? _cachedLivePoint;
+  List<LatLng> _cachedSmoothPoints = const [];
+
+  List<LatLng> _smoothedRoute(
+    List<LatLng> points,
+    LatLng? livePosition,
+    bool isLocated,
+  ) {
+    final last = points.isEmpty ? null : points.last;
+    final tail = isLocated ? livePosition : null;
+    if (_cachedPointCount == points.length &&
+        _cachedLastPoint == last &&
+        _cachedLivePoint == tail) {
+      return _cachedSmoothPoints;
+    }
+
+    final raw = <LatLng>[
+      ...points,
+      if (tail != null &&
+          (last == null ||
+              (tail.latitude - last.latitude).abs() > 1e-6 ||
+              (tail.longitude - last.longitude).abs() > 1e-6))
+        tail,
+    ];
+    _cachedPointCount = points.length;
+    _cachedLastPoint = last;
+    _cachedLivePoint = tail;
+    _cachedSmoothPoints = smoothRoutePolyline(raw);
+    return _cachedSmoothPoints;
+  }
 
   @override
   void initState() {
@@ -235,9 +269,11 @@ class _LiveRunMapState extends State<LiveRunMap> {
                 PolylineLayer(
                   polylines: [
                     Polyline(
-                      points: points,
+                      points: _smoothedRoute(points, livePosition, isLocated),
                       strokeWidth: 3.5,
                       color: colors.accent,
+                      strokeCap: StrokeCap.round,
+                      strokeJoin: StrokeJoin.round,
                     ),
                   ],
                 ),

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../shared/theme/app_colors.dart';
+import 'package:trailhead_mobile/features/run_tracking/domain/route_polyline_smoother.dart';
 import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_calculations.dart';
 
 /// Static, read-only route map shown after a run is completed.
@@ -210,7 +211,7 @@ class StaticRouteMap extends StatelessWidget {
             PolylineLayer(
               polylines: [
                 Polyline(
-                  points: renderPoints,
+                  points: smoothRoutePolyline(renderPoints),
                   strokeWidth: 3.5,
                   color: routeColor ?? colors.accent,
                   strokeCap: StrokeCap.round,
