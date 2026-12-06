@@ -88,6 +88,7 @@ dependencies:
   google_mlkit_subject_segmentation: ^0.1.0
   image: ^4.11.1
   flutter_quick_video_encoder: ^1.7.2
+  flutter_compass: ^0.8.1
 
 dev_dependencies:
   flutter_test:

@@ -117,8 +117,8 @@ class _RunMetricChartState extends State<RunMetricChart> {
         const SizedBox(height: 16),
         // Chart
         Container(
-          height: 200,
-          padding: const EdgeInsets.fromLTRB(8, 16, 16, 12),
+          height: 216,
+          padding: const EdgeInsets.fromLTRB(8, 36, 16, 12),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: colors.surfaceRaised,
@@ -151,8 +151,8 @@ class _RunMetricChartState extends State<RunMetricChart> {
                   }
                 },
                 touchTooltipData: LineTouchTooltipData(
+                  showOnTopOfTheChartBoxArea: true,
                   fitInsideHorizontally: true,
-                  fitInsideVertically: true,
                   tooltipMargin: 8,
                   getTooltipColor: (touchedSpot) => widget.color.withOpacity(0.8),
                   getTooltipItems: (touchedSpots) {

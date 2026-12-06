@@ -72,5 +72,11 @@
 		<string>We need speech recognition to log runs via voice.</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>We need microphone access to log runs via voice.</string>
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>Trailhead uses your location and heading to map your route and facing direction.</string>
+		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+		<string>Trailhead uses your location in the background to track runs accurately.</string>
+		<key>NSMotionUsageDescription</key>
+		<string>Trailhead uses motion and orientation sensors for step counting and live heading.</string>
 	</dict>
 </plist>
