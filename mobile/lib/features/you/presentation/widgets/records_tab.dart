@@ -443,9 +443,11 @@ class _RecordsTabState extends State<RecordsTab> {
                 ),
 
               // Bottom Padding
-              const SliverPadding(
-                padding: EdgeInsets.only(bottom: 120),
-                sliver: SliverToBoxAdapter(child: SizedBox()),
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.paddingOf(context).bottom + 24,
+                ),
+                sliver: const SliverToBoxAdapter(child: SizedBox()),
               ),
             ],
           );

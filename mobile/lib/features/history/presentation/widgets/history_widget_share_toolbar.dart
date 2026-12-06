@@ -18,10 +18,12 @@ class ShareActivityToolbar extends StatefulWidget {
     super.key,
     required this.state,
     required this.onPickPhoto,
+    this.hasRoutePoints = false,
   });
 
   final ShareActivityState state;
   final ValueChanged<ImageSource> onPickPhoto;
+  final bool hasRoutePoints;
 
   @override
   State<ShareActivityToolbar> createState() => _ShareActivityToolbarState();
@@ -55,37 +57,50 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
           _buildTabBar(colors, reduceMotion),
           const SizedBox(height: 14),
           ClipRect(
-            child: AnimatedSize(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                layoutBuilder: (currentChild, previousChildren) => Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    ...previousChildren,
-                    ?currentChild,
-                  ],
+            child: IndexedStack(
+              index: _activeTab == _ShareStudioTab.photo ? 0 : 1,
+              children: [
+                _buildAnimatedTabPane(
+                  isActive: _activeTab == _ShareStudioTab.photo,
+                  inactiveOffset: const Offset(-0.04, 0),
+                  reduceMotion: reduceMotion,
+                  child: _buildPhotoTab(context, colors),
                 ),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: child,
+                _buildAnimatedTabPane(
+                  isActive: _activeTab == _ShareStudioTab.stats,
+                  inactiveOffset: const Offset(0.04, 0),
+                  reduceMotion: reduceMotion,
+                  child: _buildStatsTab(context, colors),
                 ),
-                child: switch (_activeTab) {
-                  _ShareStudioTab.photo => _buildPhotoTab(context, colors),
-                  _ShareStudioTab.stats => _buildStatsTab(context, colors),
-                },
-              ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAnimatedTabPane({
+    required bool isActive,
+    required Offset inactiveOffset,
+    required bool reduceMotion,
+    required Widget child,
+  }) {
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return IgnorePointer(
+      ignoring: !isActive,
+      child: AnimatedOpacity(
+        opacity: isActive ? 1.0 : 0.0,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        child: AnimatedSlide(
+          offset: (isActive || reduceMotion) ? Offset.zero : inactiveOffset,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          child: child,
+        ),
       ),
     );
   }
@@ -102,15 +117,8 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
             context.read<AudioCubit>().playToggleSwitch();
             setState(() => _activeTab = tab);
           },
-          child: AnimatedContainer(
-            duration: reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 160),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              color: selected ? colors.accent : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-            ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -137,13 +145,39 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: colors.surfaceRaised,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: colors.border.withValues(alpha: 0.4)),
       ),
-      child: Row(
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          tabButton(_ShareStudioTab.photo, PhosphorIcons.image, 'PHOTO'),
-          tabButton(_ShareStudioTab.stats, PhosphorIcons.sliders, 'STATS'),
+          Positioned.fill(
+            child: AnimatedAlign(
+              alignment: _activeTab == _ShareStudioTab.photo
+                  ? Alignment.centerLeft
+                  : Alignment.centerRight,
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              child: FractionallySizedBox(
+                widthFactor: 0.5,
+                heightFactor: 1.0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              tabButton(_ShareStudioTab.photo, PhosphorIcons.image, 'PHOTO'),
+              tabButton(_ShareStudioTab.stats, PhosphorIcons.sliders, 'STATS'),
+            ],
+          ),
         ],
       ),
     );
@@ -152,6 +186,8 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
   Widget _buildPhotoTab(BuildContext context, AppColors colors) {
     final bloc = context.read<ShareActivityBloc>();
     final hasPhoto = widget.state.backgroundPhoto != null;
+    final hasMap = widget.state.useMapBackground;
+    final hasCustomBackground = hasPhoto || hasMap;
 
     return Column(
       key: const ValueKey('photo_tab'),
@@ -176,17 +212,36 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
                 onTap: () => widget.onPickPhoto(ImageSource.gallery),
               ),
             ),
-            if (hasPhoto) ...[
+            if (widget.hasRoutePoints) ...[
               const SizedBox(width: 8),
-              _buildActionChip(
-                colors: colors,
-                icon: PhosphorIcons.trash,
-                label: 'Clear',
-                isDestructive: true,
-                onTap: () {
-                  context.read<HapticsCubit>().lightImpact();
-                  bloc.add(const SharePhotoChanged(null));
-                },
+              Expanded(
+                child: _buildActionChip(
+                  colors: colors,
+                  icon: PhosphorIcons.mapTrifoldFill,
+                  label: 'Map',
+                  isSelected: hasMap,
+                  onTap: () {
+                    context.read<AudioCubit>().playToggleSwitch();
+                    context.read<HapticsCubit>().lightImpact();
+                    bloc.add(ShareMapBackgroundSelected(!hasMap));
+                  },
+                ),
+              ),
+            ],
+            if (hasCustomBackground) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: _buildActionChip(
+                  colors: colors,
+                  icon: PhosphorIcons.trash,
+                  label: 'Clear',
+                  isDestructive: true,
+                  onTap: () {
+                    context.read<HapticsCubit>().lightImpact();
+                    bloc.add(const SharePhotoChanged(null));
+                    bloc.add(const ShareMapBackgroundSelected(false));
+                  },
+                ),
               ),
             ],
           ],
@@ -219,7 +274,37 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
             ),
           ],
         ),
-        if (hasPhoto) ...[
+        if (hasMap) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'MAP STYLE',
+                style: AppTextStyles.label(color: colors.textSecondary),
+              ),
+              Row(
+                children: ShareMapTheme.values.map((theme) {
+                  final active = widget.state.mapTheme == theme;
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: _buildModePill(
+                      context,
+                      colors: colors,
+                      label: theme.label,
+                      active: active,
+                      onTap: () {
+                        context.read<AudioCubit>().playToggleSwitch();
+                        bloc.add(ShareMapThemeChanged(theme));
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ],
+        if (hasCustomBackground) ...[
           const SizedBox(height: 8),
           Row(
             children: [
@@ -250,98 +335,97 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
 
   Widget _buildStatsTab(BuildContext context, AppColors colors) {
     final bloc = context.read<ShareActivityBloc>();
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final animDuration = reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
+    final isMapMode = widget.state.useMapBackground;
 
     return Column(
       key: const ValueKey('stats_tab'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        // 1. Size
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'SIZE',
-              style: AppTextStyles.label(color: colors.textSecondary),
-            ),
-            Row(
-              children: [
-                _buildSizePill(context, bloc, 'S', 0.70, colors),
-                const SizedBox(width: 6),
-                _buildSizePill(context, bloc, 'M', 0.85, colors),
-                const SizedBox(width: 6),
-                _buildSizePill(context, bloc, 'L', 1.00, colors),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
+        if (!isMapMode) ...[
+          // 1. Size
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'SIZE',
+                style: AppTextStyles.label(color: colors.textSecondary),
+              ),
+              Row(
+                children: [
+                  _buildSizePill(context, bloc, 'S', 0.70, colors),
+                  const SizedBox(width: 6),
+                  _buildSizePill(context, bloc, 'M', 0.85, colors),
+                  const SizedBox(width: 6),
+                  _buildSizePill(context, bloc, 'L', 1.00, colors),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
 
-        // 2. Overlay mode
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'ROUTE',
-              style: AppTextStyles.label(color: colors.textSecondary),
-            ),
-            Wrap(
-              spacing: 6,
-              children: [
-                _buildModePill(
-                  context,
-                  colors: colors,
-                  label: 'Show',
-                  active: widget.state.showRoute && !widget.state.routeOnly,
-                  onTap: () {
-                    context.read<AudioCubit>().playToggleSwitch();
-                    if (widget.state.routeOnly) {
+          // 2. Overlay mode
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'ROUTE',
+                style: AppTextStyles.label(color: colors.textSecondary),
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  _buildModePill(
+                    context,
+                    colors: colors,
+                    label: 'Card',
+                    active: widget.state.showRoute && !widget.state.routeOnly,
+                    onTap: () {
+                      context.read<AudioCubit>().playToggleSwitch();
+                      if (widget.state.routeOnly) {
+                        bloc.add(const ShareRouteOnlyToggled());
+                      } else {
+                        bloc.add(const ShareRouteToggled());
+                      }
+                    },
+                  ),
+                  _buildModePill(
+                    context,
+                    colors: colors,
+                    label: 'Route Only',
+                    active: widget.state.routeOnly,
+                    onTap: () {
+                      context.read<AudioCubit>().playToggleSwitch();
                       bloc.add(const ShareRouteOnlyToggled());
-                    } else {
-                      bloc.add(const ShareRouteToggled());
-                    }
-                  },
-                ),
-                _buildModePill(
-                  context,
-                  colors: colors,
-                  label: 'Route Only',
-                  active: widget.state.routeOnly,
-                  onTap: () {
-                    context.read<AudioCubit>().playToggleSwitch();
-                    bloc.add(const ShareRouteOnlyToggled());
-                  },
-                ),
-                if (widget.state.routeOnly)
-                  _buildModePill(
-                    context,
-                    colors: colors,
-                    label: '+ Stats',
-                    active: widget.state.showRouteOnlyStats,
-                    onTap: () {
-                      context.read<AudioCubit>().playToggleSwitch();
-                      bloc.add(const ShareRouteOnlyStatsToggled());
                     },
                   ),
-                if (widget.state.routeOnly && widget.state.showRouteOnlyStats)
-                  _buildModePill(
-                    context,
-                    colors: colors,
-                    label: 'Icons',
-                    active: widget.state.showRouteOnlyStatIcons,
-                    onTap: () {
-                      context.read<AudioCubit>().playToggleSwitch();
-                      bloc.add(const ShareRouteOnlyStatIconsToggled());
-                    },
-                  ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
+                  if (widget.state.routeOnly)
+                    _buildModePill(
+                      context,
+                      colors: colors,
+                      label: '+ Stats',
+                      active: widget.state.showRouteOnlyStats,
+                      onTap: () {
+                        context.read<AudioCubit>().playToggleSwitch();
+                        bloc.add(const ShareRouteOnlyStatsToggled());
+                      },
+                    ),
+                  if (widget.state.routeOnly && widget.state.showRouteOnlyStats)
+                    _buildModePill(
+                      context,
+                      colors: colors,
+                      label: 'Icons',
+                      active: widget.state.showRouteOnlyStatIcons,
+                      onTap: () {
+                        context.read<AudioCubit>().playToggleSwitch();
+                        bloc.add(const ShareRouteOnlyStatIconsToggled());
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
 
         // 3. Accent color
         Row(
@@ -393,22 +477,17 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
           ],
         ),
 
-        // 4. Card background (smoothly expands/collapses when toggling Route Only)
-        AnimatedSize(
-          duration: animDuration,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: widget.state.routeOnly
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'CARD',
-                        style: AppTextStyles.label(color: colors.textSecondary),
-                      ),
+        // 4. Card background (shown for map layout or non-route-only overlay)
+        if (isMapMode || !widget.state.routeOnly)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'CARD',
+                  style: AppTextStyles.label(color: colors.textSecondary),
+                ),
                       Row(
                         children: ShareCardBackground.values.map((bg) {
                           final active = widget.state.cardBackground == bg;
@@ -432,7 +511,6 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
                     ],
                   ),
                 ),
-        ),
       ],
     );
   }
@@ -479,27 +557,47 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
     required String label,
     required VoidCallback onTap,
     bool isDestructive = false,
+    bool isSelected = false,
   }) {
-    final fg = isDestructive ? colors.error : colors.textPrimary;
-    return Material(
-      color: colors.surfaceRaised,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
+    final fg = isDestructive
+        ? colors.error
+        : isSelected
+        ? colors.surface
+        : colors.textPrimary;
+    return Semantics(
+      selected: isSelected,
+      container: true,
+      child: Material(
+        color: isSelected ? colors.accent : colors.surfaceRaised,
         borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: colors.border.withValues(alpha: 0.45)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 17, color: fg),
-              const SizedBox(width: 6),
-              Text(label, style: AppTextStyles.bodyMediumBold(color: fg)),
-            ],
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isSelected
+                    ? colors.accent
+                    : colors.border.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 17, color: fg),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodyMediumBold(color: fg),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

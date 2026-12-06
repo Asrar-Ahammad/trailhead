@@ -22,7 +22,12 @@ class StaticRouteMap extends StatelessWidget {
     this.padding = const EdgeInsets.all(32.0),
     this.animationProgress,
     this.isMonochrome = false,
+    this.isSatellite = false,
     this.interactive = false,
+    this.routeColor,
+    this.borderRadius = 12.0,
+    this.brightnessOverride,
+    this.tilesLoadedNotifier,
   });
 
   final List<LatLng> points;
@@ -33,18 +38,35 @@ class StaticRouteMap extends StatelessWidget {
   final EdgeInsets padding;
   final double? animationProgress;
   final bool isMonochrome;
+  final bool isSatellite;
   final bool interactive;
+  final Color? routeColor;
+  final double borderRadius;
+  final Brightness? brightnessOverride;
+  final ValueNotifier<bool>? tilesLoadedNotifier;
 
   // Single free OSM tile URL — no API key needed.
   static const String _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const String _satelliteTileUrl =
+      'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}';
 
-  /// Builds the tile layer with optional monochrome (grayscale) or dark mode filtering.
+  /// Builds the tile layer with optional satellite, monochrome, or dark mode filtering.
   Widget _buildTileLayer(Brightness brightness) {
-    final tileLayer = TileLayer(
-      urlTemplate: _osmTileUrl,
-      tileProvider: NetworkTileProvider(),
-      userAgentPackageName: 'com.trailhead.mobile',
-    );
+    final urlTemplate = isSatellite ? _satelliteTileUrl : _osmTileUrl;
+    final Widget tileLayer = tilesLoadedNotifier != null
+        ? _TrackedTileLayer(
+            urlTemplate: urlTemplate,
+            tilesLoadedNotifier: tilesLoadedNotifier!,
+          )
+        : TileLayer(
+            urlTemplate: urlTemplate,
+            tileProvider: NetworkTileProvider(),
+            userAgentPackageName: 'com.trailhead.mobile',
+          );
+
+    if (isSatellite) {
+      return tileLayer;
+    }
 
     if (isMonochrome) {
       if (brightness == Brightness.dark) {
@@ -137,7 +159,7 @@ class StaticRouteMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    final brightness = Theme.of(context).brightness;
+    final brightness = brightnessOverride ?? Theme.of(context).brightness;
 
     if (points.isEmpty) {
       return _EmptyMapPlaceholder(colors: colors);
@@ -158,7 +180,7 @@ class StaticRouteMap extends StatelessWidget {
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(borderRadius),
       child: FlutterMap(
         options: MapOptions(
           initialCameraFit: bounds != null
@@ -190,7 +212,7 @@ class StaticRouteMap extends StatelessWidget {
                 Polyline(
                   points: renderPoints,
                   strokeWidth: 3.5,
-                  color: colors.accent,
+                  color: routeColor ?? colors.accent,
                   strokeCap: StrokeCap.round,
                   strokeJoin: StrokeJoin.round,
                 ),
@@ -382,4 +404,81 @@ class _CheckerboardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CheckerboardPainter oldDelegate) => false;
+}
+
+class _TrackedTileLayer extends StatefulWidget {
+  const _TrackedTileLayer({
+    required this.urlTemplate,
+    required this.tilesLoadedNotifier,
+  });
+
+  final String urlTemplate;
+  final ValueNotifier<bool> tilesLoadedNotifier;
+
+  @override
+  State<_TrackedTileLayer> createState() => _TrackedTileLayerState();
+}
+
+class _TrackedTileLayerState extends State<_TrackedTileLayer> {
+  final Set<TileCoordinates> _pendingTiles = <TileCoordinates>{};
+  bool _seenAnyTile = false;
+  bool _notifyScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resetTracking();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TrackedTileLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.urlTemplate != widget.urlTemplate) {
+      _resetTracking();
+    }
+  }
+
+  void _resetTracking() {
+    _pendingTiles.clear();
+    _seenAnyTile = false;
+    if (widget.tilesLoadedNotifier.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pendingTiles.isNotEmpty) {
+          widget.tilesLoadedNotifier.value = false;
+        }
+      });
+    }
+  }
+
+  void _scheduleNotify() {
+    if (_notifyScheduled) return;
+    _notifyScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _notifyScheduled = false;
+      if (!mounted) return;
+      final ready = _seenAnyTile && _pendingTiles.isEmpty;
+      if (widget.tilesLoadedNotifier.value != ready) {
+        widget.tilesLoadedNotifier.value = ready;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TileLayer(
+      urlTemplate: widget.urlTemplate,
+      tileProvider: NetworkTileProvider(),
+      userAgentPackageName: 'com.trailhead.mobile',
+      tileBuilder: (context, tileWidget, tile) {
+        _seenAnyTile = true;
+        if (tile.readyToDisplay || tile.loadError) {
+          _pendingTiles.remove(tile.coordinates);
+        } else {
+          _pendingTiles.add(tile.coordinates);
+        }
+        _scheduleNotify();
+        return tileWidget;
+      },
+    );
+  }
 }

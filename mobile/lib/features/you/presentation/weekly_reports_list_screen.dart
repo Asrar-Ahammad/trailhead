@@ -295,7 +295,7 @@ class WeeklyReportsListScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$startStr - $endStr',
+                      startStr == endStr ? startStr : '$startStr - $endStr',
                       style: AppTextStyles.bodyMedium(
                         color: retroColors.textSecondary,
                       ),

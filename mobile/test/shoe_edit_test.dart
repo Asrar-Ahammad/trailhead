@@ -20,6 +20,14 @@ class FakeShoesRepository implements ShoesRepository {
   }
 
   @override
+  Future<void> updateLimit(ShoeGear shoe, double limitKm) async {
+    final id = shoe.id;
+    if (id != null && shoes.containsKey(id)) {
+      shoes[id] = shoes[id]!.update(limitKm: limitKm);
+    }
+  }
+
+  @override
   Future<void> delete(int id) async {
     shoes.remove(id);
   }

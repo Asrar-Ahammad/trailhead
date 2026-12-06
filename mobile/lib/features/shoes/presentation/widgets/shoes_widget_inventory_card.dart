@@ -51,7 +51,7 @@ class ShoeInventoryCard extends StatelessWidget {
             source: shoe.imageUrl,
             size: 44,
             color: colors.accent,
-            background: colors.surfaceRaised,
+            background: Colors.transparent,
           ),
         ),
         title: Text(
