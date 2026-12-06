@@ -429,7 +429,7 @@ class _SettingsScreenState extends State<_SettingsContent> {
                   const SizedBox(height: 28),
                   Center(
                     child: Text(
-                      'TRAILHEAD // v1.2.0',
+                      'TRAILHEAD // v1.2.1',
                       style: AppTextStyles.labelCaps(
                         color: colors.textSecondary.withValues(alpha: 0.6),
                       ),
@@ -624,14 +624,14 @@ class _SettingsScreenState extends State<_SettingsContent> {
           onTap: _updateDob,
         ),
         SettingsRowTile(
-          icon: PhosphorIcons.genderIntersex,
+          icon: PhosphorIcons.person,
           title: 'Gender',
           subtitle: settings.gender ?? 'Not set',
           colors: colors,
           onTap: _updateGender,
         ),
         SettingsRowTile(
-          icon: PhosphorIcons.scales,
+          icon: PhosphorIcons.barbell,
           title: 'Body Weight',
           subtitle: settings.weight != null
               ? '${settings.weight!.toStringAsFixed(1)} kg'
