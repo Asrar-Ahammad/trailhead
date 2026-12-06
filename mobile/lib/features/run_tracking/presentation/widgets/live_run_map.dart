@@ -50,6 +50,9 @@ class _LiveRunMapState extends State<LiveRunMap>
 
   int _cachedPointCount = -1;
   LatLng? _cachedLastPoint;
+  final List<LatLng> _cleanRawPoints = [];
+  final List<LatLng> _settledSmooth = [];
+  int _settledSpanCount = 0; // number of committed spans (0.._settledSpanCount)
   List<LatLng> _cachedPrefixSmooth = const [];
   List<LatLng> _cachedFullSmooth = const [];
 
@@ -68,12 +71,90 @@ class _LiveRunMapState extends State<LiveRunMap>
   void _updateCachedRoute(List<LatLng> points) {
     final last = points.isEmpty ? null : points.last;
     if (_cachedPointCount == points.length && _cachedLastPoint == last) return;
+
+    final isIncrementalAppend =
+        _cachedPointCount >= 0 && points.length > _cachedPointCount;
+    if (!isIncrementalAppend) {
+      _cleanRawPoints.clear();
+      _settledSmooth.clear();
+      _settledSpanCount = 0;
+    }
+
+    final startIdx = isIncrementalAppend ? _cachedPointCount : 0;
+    for (var i = startIdx; i < points.length; i++) {
+      final curr = points[i];
+      if (_cleanRawPoints.isEmpty) {
+        _cleanRawPoints.add(curr);
+      } else {
+        final prev = _cleanRawPoints.last;
+        final dLat = curr.latitude - prev.latitude;
+        final dLng = curr.longitude - prev.longitude;
+        if (dLat * dLat + dLng * dLng > 1e-12) {
+          _cleanRawPoints.add(curr);
+        }
+      }
+    }
+
     _cachedPointCount = points.length;
     _cachedLastPoint = last;
-    _cachedFullSmooth = smoothRoutePolyline(points);
-    _cachedPrefixSmooth = points.length >= 2
-        ? smoothRoutePolyline(points.sublist(0, points.length - 1))
-        : const [];
+
+    final n = _cleanRawPoints.length;
+    if (n < 3) {
+      _cachedFullSmooth = List<LatLng>.unmodifiable(_cleanRawPoints);
+      _cachedPrefixSmooth = n >= 2
+          ? List<LatLng>.unmodifiable(_cleanRawPoints.sublist(0, n - 1))
+          : const [];
+      return;
+    }
+
+    if (_settledSmooth.isEmpty) {
+      _settledSmooth.add(_cleanRawPoints.first);
+    }
+
+    // Commit spans whose 4-point neighborhood (p0, p1, p2, p3) is finalized
+    // and won't change even for the prefix (which excludes _cleanRawPoints.last).
+    final targetSettledSpans = (n - 3).clamp(0, n - 1);
+    while (_settledSpanCount < targetSettledSpans) {
+      final i = _settledSpanCount;
+      final p0 = i == 0
+          ? LatLng(
+              2 * _cleanRawPoints[0].latitude - _cleanRawPoints[1].latitude,
+              2 * _cleanRawPoints[0].longitude - _cleanRawPoints[1].longitude,
+            )
+          : _cleanRawPoints[i - 1];
+      final p1 = _cleanRawPoints[i];
+      final p2 = _cleanRawPoints[i + 1];
+      final p3 = _cleanRawPoints[i + 2];
+      _settledSmooth.addAll(smoothRouteSpan(p0, p1, p2, p3, segments: 4));
+      _settledSpanCount++;
+    }
+
+    // Build only the final 1-2 tail spans for prefix and full route in O(1).
+    _cachedPrefixSmooth = _buildTailSmooth(endCount: n - 1);
+    _cachedFullSmooth = _buildTailSmooth(endCount: n);
+  }
+
+  List<LatLng> _buildTailSmooth({required int endCount}) {
+    if (endCount < 2) return const [];
+    final out = <LatLng>[..._settledSmooth];
+    for (var i = _settledSpanCount; i < endCount - 1; i++) {
+      final p0 = i == 0
+          ? LatLng(
+              2 * _cleanRawPoints[0].latitude - _cleanRawPoints[1].latitude,
+              2 * _cleanRawPoints[0].longitude - _cleanRawPoints[1].longitude,
+            )
+          : _cleanRawPoints[i - 1];
+      final p1 = _cleanRawPoints[i];
+      final p2 = _cleanRawPoints[i + 1];
+      final p3 = i + 2 < endCount
+          ? _cleanRawPoints[i + 2]
+          : LatLng(
+              2 * p2.latitude - p1.latitude,
+              2 * p2.longitude - p1.longitude,
+            );
+      out.addAll(smoothRouteSpan(p0, p1, p2, p3, segments: 4));
+    }
+    return out;
   }
 
   void _animateToPosition(LatLng? livePosition, {required bool reduceMotion}) {
@@ -98,13 +179,38 @@ class _LiveRunMapState extends State<LiveRunMap>
     _tipController.forward(from: 0.0);
   }
 
-  List<LatLng> _animatedRoutePoints() {
-    if (_tipController.value >= 1.0) {
-      return _cachedFullSmooth;
-    }
+  List<Polyline> _buildAnimatedPolylines(Color color) {
     final tip = _currentTip;
-    if (tip == null) return _cachedFullSmooth;
-    return [..._cachedPrefixSmooth, tip];
+    if (_tipController.value >= 1.0 || tip == null) {
+      if (_cachedFullSmooth.length < 2) return const [];
+      return [
+        Polyline(
+          points: _cachedFullSmooth,
+          strokeWidth: 3.5,
+          color: color,
+          strokeCap: StrokeCap.round,
+          strokeJoin: StrokeJoin.round,
+        ),
+      ];
+    }
+    return [
+      if (_cachedPrefixSmooth.length >= 2)
+        Polyline(
+          points: _cachedPrefixSmooth,
+          strokeWidth: 3.5,
+          color: color,
+          strokeCap: StrokeCap.round,
+          strokeJoin: StrokeJoin.round,
+        ),
+      if (_cachedPrefixSmooth.isNotEmpty)
+        Polyline(
+          points: [_cachedPrefixSmooth.last, tip],
+          strokeWidth: 3.5,
+          color: color,
+          strokeCap: StrokeCap.round,
+          strokeJoin: StrokeJoin.round,
+        ),
+    ];
   }
 
   void _onTipTick() {
@@ -340,22 +446,12 @@ class _LiveRunMapState extends State<LiveRunMap>
               AnimatedBuilder(
                 animation: _tipController,
                 builder: (context, _) {
-                  final routePoints = _animatedRoutePoints();
+                  final polylines = _buildAnimatedPolylines(colors.accent);
                   final markerPoint = _currentTip ?? livePosition;
                   return Stack(
                     children: [
-                      if (points.length >= 2 && routePoints.length >= 2)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: routePoints,
-                              strokeWidth: 3.5,
-                              color: colors.accent,
-                              strokeCap: StrokeCap.round,
-                              strokeJoin: StrokeJoin.round,
-                            ),
-                          ],
-                        ),
+                      if (points.length >= 2 && polylines.isNotEmpty)
+                        PolylineLayer(polylines: polylines),
                       if (isLocated && markerPoint != null)
                         MarkerLayer(
                           markers: [

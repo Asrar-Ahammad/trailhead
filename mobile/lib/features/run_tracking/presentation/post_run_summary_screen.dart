@@ -329,25 +329,14 @@ class _ParallaxHeroMap extends StatelessWidget {
         : SizedBox(
             height: baseMapHeight,
             width: double.infinity,
-            child: reduceMotion
-                ? StaticRouteMap(
-                    points: points,
-                    showKilometerMarkers: false,
-                    isMonochrome: true,
-                    borderRadius: 0,
-                    padding: mapPadding,
-                  )
-                : AnimatedBuilder(
-                    animation: routeProgress,
-                    builder: (context, _) => StaticRouteMap(
-                      points: points,
-                      showKilometerMarkers: false,
-                      isMonochrome: true,
-                      borderRadius: 0,
-                      padding: mapPadding,
-                      animationProgress: routeProgress.value,
-                    ),
-                  ),
+            child: StaticRouteMap(
+              points: points,
+              showKilometerMarkers: false,
+              isMonochrome: true,
+              borderRadius: 0,
+              padding: mapPadding,
+              routeAnimation: reduceMotion ? null : routeProgress,
+            ),
           );
 
     final bottomGradient = IgnorePointer(
@@ -920,6 +909,8 @@ class _FloatingActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onAccent =
+        colors.accent.computeLuminance() > 0.179 ? Colors.black : Colors.white;
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
@@ -979,17 +970,15 @@ class _FloatingActionBar extends StatelessWidget {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
+                            Icon(
                               PhosphorIcons.checkBold,
-                              color: Colors.white,
+                              color: onAccent,
                               size: 18,
                             ),
                             const SizedBox(width: 8),
                             Text(
                               'SAVE RUN',
-                              style: AppTextStyles.labelCaps(
-                                color: Colors.white,
-                              ),
+                              style: AppTextStyles.labelCaps(color: onAccent),
                             ),
                           ],
                         ),

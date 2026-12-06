@@ -66,18 +66,32 @@ List<LatLng> smoothRoutePolyline(
       continue;
     }
 
-    for (var step = 1; step <= subdivisions; step++) {
-      if (step == subdivisions) {
-        smoothed.add(p2);
-      } else {
-        smoothed.add(
-          _centripetalCatmullRom(p0, p1, p2, p3, step / subdivisions),
-        );
-      }
-    }
+    smoothed.addAll(
+      smoothRouteSpan(p0, p1, p2, p3, segments: subdivisions),
+    );
   }
 
   return smoothed;
+}
+
+/// Smooths a single Catmull-Rom span `p1 -> p2` using neighbors `p0` and `p3`.
+/// Returns the interpolated points ending at `p2` (excluding `p1`).
+List<LatLng> smoothRouteSpan(
+  LatLng p0,
+  LatLng p1,
+  LatLng p2,
+  LatLng p3, {
+  int segments = 4,
+}) {
+  if (segments <= 1 ||
+      (_isNearlyCollinear(p0, p1, p2) && _isNearlyCollinear(p1, p2, p3))) {
+    return [p2];
+  }
+  return [
+    for (var step = 1; step < segments; step++)
+      _centripetalCatmullRom(p0, p1, p2, p3, step / segments),
+    p2,
+  ];
 }
 
 bool _isNearlyCollinear(LatLng a, LatLng b, LatLng c) {
