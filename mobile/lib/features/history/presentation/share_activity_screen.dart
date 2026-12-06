@@ -81,16 +81,33 @@ class _ShareActivityScreenState extends State<ShareActivityScreen> {
       return;
     }
 
-    final ui.Image image = await boundary.toImage(pixelRatio: 3.0);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (!context.mounted || byteData == null) return;
+    ui.Image? image;
+    try {
+      image = await boundary.toImage(pixelRatio: 3.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (!context.mounted) return;
+      if (byteData == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to encode share image.')),
+        );
+        return;
+      }
 
-    context.read<ShareActivityBloc>().add(
-      ShareExportRequested(
-        pngBytes: byteData.buffer.asUint8List(),
-        activityType: widget.run.activityType ?? 'run',
-      ),
-    );
+      context.read<ShareActivityBloc>().add(
+        ShareExportRequested(
+          pngBytes: byteData.buffer.asUint8List(),
+          activityType: widget.run.activityType ?? 'run',
+        ),
+      );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to capture image: $error')),
+        );
+      }
+    } finally {
+      image?.dispose();
+    }
   }
 
   @override

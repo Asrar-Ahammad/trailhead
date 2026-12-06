@@ -257,15 +257,22 @@ class _ShareOverlayCard extends StatelessWidget {
       run.durationS ?? 0,
       useMiles,
     );
+    final hasMaxElev = maxElevationM != null;
     final elevValue = maxElevationM ?? run.elevationGainM ?? 0;
+    final elevLabel = hasMaxElev ? 'MAX ELEV' : 'ELEV GAIN';
     final elevStr = '${elevValue.toStringAsFixed(0)} m';
 
     if (state.routeOnly) {
-      if (points.length < 2) return const SizedBox.shrink();
-      final routeSize = _computeRouteBoxSize(
-        points,
-        maxExtent: (cardWidth * 0.62).clamp(88.0, 210.0),
-      );
+      final hasRoute = points.length >= 2;
+      if (!hasRoute && !state.showRouteOnlyStats) {
+        return const SizedBox.shrink();
+      }
+      final routeSize = hasRoute
+          ? _computeRouteBoxSize(
+              points,
+              maxExtent: (cardWidth * 0.62).clamp(88.0, 210.0),
+            )
+          : Size.zero;
       if (!state.showRouteOnlyStats) {
         return SizedBox(
           width: routeSize.width,
@@ -289,27 +296,29 @@ class _ShareOverlayCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: routeSize.width,
-              height: routeSize.height,
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: _RoutePolylinePainter(
-                  points: points,
-                  routeColor: state.routeColor,
+            if (hasRoute) ...[
+              SizedBox(
+                width: routeSize.width,
+                height: routeSize.height,
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: _RoutePolylinePainter(
+                    points: points,
+                    routeColor: state.routeColor,
+                  ),
                 ),
               ),
-            ),
-            SizedBox(height: 6.0 * scale),
-            Container(
-              width: 24,
-              height: 2,
-              decoration: BoxDecoration(
-                color: state.routeColor,
-                borderRadius: BorderRadius.circular(2),
+              SizedBox(height: 6.0 * scale),
+              Container(
+                width: 24,
+                height: 2,
+                decoration: BoxDecoration(
+                  color: state.routeColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            SizedBox(height: 6.0 * scale),
+              SizedBox(height: 6.0 * scale),
+            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -523,7 +532,7 @@ class _ShareOverlayCard extends StatelessWidget {
               ),
               Flexible(
                 child: _buildMiniStat(
-                  'MAX ELEV',
+                  elevLabel,
                   elevStr,
                   scale,
                   primaryTextColor,
@@ -649,9 +658,14 @@ class _RoutePolylinePainter extends CustomPainter {
     final drawableWidth = size.width - (padding * 2);
     final drawableHeight = size.height - (padding * 2);
 
-    final scaleX = lngRange > 0 ? drawableWidth / lngRange : 1.0;
-    final scaleY = latRange > 0 ? drawableHeight / latRange : 1.0;
-    final scale = scaleX < scaleY ? scaleX : scaleY;
+    final double scale;
+    if (lngRange <= 0) {
+      scale = drawableHeight / latRange;
+    } else if (latRange <= 0) {
+      scale = drawableWidth / lngRange;
+    } else {
+      scale = math.min(drawableWidth / lngRange, drawableHeight / latRange);
+    }
 
     final offsetX = (size.width - (lngRange * scale)) / 2;
     final offsetY = (size.height - (latRange * scale)) / 2;

@@ -14,13 +14,20 @@ class ShareActivityService {
     final file = File(
       '${tempDir.path}/trailhead_activity_${DateTime.now().millisecondsSinceEpoch}.png',
     );
-    await file.writeAsBytes(pngBytes);
-
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path, mimeType: 'image/png')],
-        text: 'Finished my ${activityType.toUpperCase()} with Trailhead!',
-      ),
-    );
+    try {
+      await file.writeAsBytes(pngBytes);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'image/png')],
+          text: 'Finished my ${activityType.toUpperCase()} with Trailhead!',
+        ),
+      );
+    } finally {
+      try {
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (_) {}
+    }
   }
 }

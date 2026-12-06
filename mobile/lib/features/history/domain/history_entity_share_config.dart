@@ -22,12 +22,12 @@ enum ShareCardBackground {
 
 /// Palette presets for [ShareActivityScreen].
 abstract final class ShareCanvasPresets {
-  static const List<Color> routePalette = [
-    Color(0xFFFF5A3C), // Trailhead Accent
-    Color(0xFF4CD97B), // Trail Green
-    Color(0xFF00E5FF), // Cyber Cyan
-    Color(0xFFF2B84B), // Warm Amber
-    Color(0xFFFFFFFF), // Crisp White
-    Color(0xFFFF5252), // Coral Red
+  static const List<({Color color, String label})> routePalette = [
+    (color: Color(0xFFFF5A3C), label: 'Trailhead Orange'),
+    (color: Color(0xFF4CD97B), label: 'Trail Green'),
+    (color: Color(0xFF00E5FF), label: 'Cyber Cyan'),
+    (color: Color(0xFFF2B84B), label: 'Warm Amber'),
+    (color: Color(0xFFFFFFFF), label: 'Crisp White'),
+    (color: Color(0xFFFF5252), label: 'Coral Red'),
   ];
 }

@@ -352,28 +352,37 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
               style: AppTextStyles.label(color: colors.textSecondary),
             ),
             Row(
-              children: ShareCanvasPresets.routePalette.map((color) {
+              children: ShareCanvasPresets.routePalette.map((option) {
+                final color = option.color;
                 final isSelected = widget.state.routeColor == color;
                 return Padding(
                   padding: const EdgeInsets.only(left: 8),
-                  child: GestureDetector(
-                    onTap: () {
-                      context.read<AudioCubit>().playToggleSwitch();
-                      context.read<HapticsCubit>().lightImpact();
-                      bloc.add(ShareRouteColorChanged(color));
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isSelected
-                              ? colors.textPrimary
-                              : colors.border,
-                          width: isSelected ? 2.5 : 1,
+                  child: Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label: '${option.label} accent',
+                    child: Tooltip(
+                      message: option.label,
+                      child: GestureDetector(
+                        onTap: () {
+                          context.read<AudioCubit>().playToggleSwitch();
+                          context.read<HapticsCubit>().lightImpact();
+                          bloc.add(ShareRouteColorChanged(color));
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isSelected
+                                  ? colors.textPrimary
+                                  : colors.border,
+                              width: isSelected ? 2.5 : 1,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -435,25 +444,29 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
     required bool active,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: () {
-        context.read<HapticsCubit>().lightImpact();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: active ? colors.accent : colors.surfaceRaised,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: active ? colors.accent : colors.border.withValues(alpha: 0.5),
+    return Semantics(
+      button: true,
+      selected: active,
+      child: GestureDetector(
+        onTap: () {
+          context.read<HapticsCubit>().lightImpact();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: active ? colors.accent : colors.surfaceRaised,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active ? colors.accent : colors.border.withValues(alpha: 0.5),
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: AppTextStyles.label(
-            color: active ? colors.surface : colors.textSecondary,
+          child: Text(
+            label,
+            style: AppTextStyles.label(
+              color: active ? colors.surface : colors.textSecondary,
+            ),
           ),
         ),
       ),
@@ -501,7 +514,10 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
     AppColors colors,
   ) {
     final isSelected = (widget.state.overlayScale - scale).abs() < 0.05;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: GestureDetector(
       onTap: () {
         context.read<AudioCubit>().playToggleSwitch();
         context.read<HapticsCubit>().lightImpact();
@@ -519,10 +535,11 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
                 : colors.border.withValues(alpha: 0.5),
           ),
         ),
-        child: Text(
-          label,
-          style: AppTextStyles.label(
-            color: isSelected ? colors.surface : colors.textPrimary,
+          child: Text(
+            label,
+            style: AppTextStyles.label(
+              color: isSelected ? colors.surface : colors.textPrimary,
+            ),
           ),
         ),
       ),

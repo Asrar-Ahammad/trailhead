@@ -18,6 +18,7 @@ class RunHeadingService {
     double? latestGpsHeading;
     double? latestGpsSpeedMps;
     double? smoothedHeading;
+    var active = false;
 
     late final StreamController<HeadingData> controller;
 
@@ -48,6 +49,7 @@ class RunHeadingService {
     }
 
     Future<void> startStreams() async {
+      active = true;
       try {
         compassSub = FlutterCompass.events?.listen(
           (event) {
@@ -67,7 +69,7 @@ class RunHeadingService {
 
       try {
         final permission = await Geolocator.checkPermission();
-        if (controller.isClosed) return;
+        if (!active || controller.isClosed || !controller.hasListener) return;
         if (permission == LocationPermission.always ||
             permission == LocationPermission.whileInUse) {
           positionSub = Geolocator.getPositionStream(
@@ -92,6 +94,7 @@ class RunHeadingService {
     }
 
     Future<void> stopStreams() async {
+      active = false;
       await compassSub?.cancel();
       await positionSub?.cancel();
       compassSub = null;
