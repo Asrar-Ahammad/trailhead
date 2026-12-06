@@ -252,6 +252,9 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+    } else if (permission == LocationPermission.deniedForever) {
+      await openAppSettings();
+      permission = await Geolocator.checkPermission();
     }
     final granted =
         permission == LocationPermission.always ||
@@ -284,7 +287,8 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   Future<bool> requestBackgroundPermission() async {
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.whileInUse) {
-      permission = await Geolocator.requestPermission();
+      await Permission.locationAlways.request();
+      permission = await Geolocator.checkPermission();
     }
     final granted = permission == LocationPermission.always;
 
