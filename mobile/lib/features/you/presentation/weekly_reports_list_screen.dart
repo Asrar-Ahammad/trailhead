@@ -62,7 +62,7 @@ class WeeklyReportsListScreen extends StatelessWidget {
             // Group by year, then by month
             final Map<int, Map<int, List<WeeklyReportModel>>> grouped = {};
             for (final r in reports) {
-              final year = r.year;
+              final year = r.startDate.year;
               final month = r.startDate.month;
 
               if (!grouped.containsKey(year)) {
@@ -288,7 +288,7 @@ class WeeklyReportsListScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Week ${report.weekNumber}',
+                      'Week ${report.weekOfMonth}',
                       style: AppTextStyles.bodyLargeBold(
                         color: retroColors.textPrimary,
                       ),

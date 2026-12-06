@@ -1,6 +1,8 @@
+import 'features/run_tracking/state_management/run_tracking_bloc_heading.dart';
 import 'features/run_tracking/state_management/run_tracking_bloc_permissions.dart';
 import 'features/history/state_management/history_bloc_activity_actions.dart';
 import 'features/history/state_management/history_bloc_route_points.dart';
+import 'features/history/state_management/history_bloc_share_activity.dart';
 import 'features/stats/state_management/stats_bloc_edit_record.dart';
 import 'features/stats/state_management/stats_bloc_weekly_reports.dart';
 import 'features/you/state_management/you_bloc_activity_actions.dart';
@@ -144,8 +146,14 @@ void main() async {
             value: (run, route) =>
                 getIt<HistoryActionsBloc>(param1: run, param2: route),
           ),
+          RepositoryProvider<CreateShareActivityBloc>.value(
+            value: () => getIt<ShareActivityBloc>(),
+          ),
           RepositoryProvider<CreateRunPermissionsBloc>.value(
             value: () => getIt<RunPermissionsBloc>(),
+          ),
+          RepositoryProvider<CreateHeadingBloc>.value(
+            value: () => getIt<HeadingBloc>(),
           ),
           RepositoryProvider<CreateWorkoutActionsBloc>.value(
             value: () => getIt<WorkoutActionsBloc>(),

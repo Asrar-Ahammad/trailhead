@@ -714,7 +714,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
               width: double.infinity,
               child: StaticRouteMap(
                 points: points,
-                interactive: true,
+                interactive: false,
                 isMonochrome: true,
                 showKilometerMarkers: true,
                 useMiles: useMiles,
@@ -1058,8 +1058,16 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
   Future<void> _onSharePressed(BuildContext context, RunIsar run) async {
     if (run.clientRunId == null) return;
     List<LatLng> latLngPoints;
+    double? maxElevationM;
     try {
-      latLngPoints = HistoryRouteBloc.coordinates(await _route.load());
+      final routePoints = await _route.load();
+      latLngPoints = HistoryRouteBloc.coordinates(routePoints);
+      for (final point in routePoints) {
+        final ele = point.elevation;
+        if (ele != null && (maxElevationM == null || ele > maxElevationM)) {
+          maxElevationM = ele;
+        }
+      }
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1074,7 +1082,11 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
       AppNavigator.push(
         context,
         AppNavigator.materialPageRoute(
-          builder: (_) => ShareActivityScreen(run: run, points: latLngPoints),
+          builder: (_) => ShareActivityScreen(
+            run: run,
+            points: latLngPoints,
+            maxElevationM: maxElevationM,
+          ),
         ),
       );
     }

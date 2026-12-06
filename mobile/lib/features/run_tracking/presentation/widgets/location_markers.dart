@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+
+import '../../domain/run_tracking_use_case_heading_fusion.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LOCATED MARKER  (static — no animation)
@@ -7,31 +10,187 @@ import 'package:flutter/material.dart';
 // White outer ring → subtle shadow → solid accent core.
 // ─────────────────────────────────────────────────────────────────────────────
 
-class LocatedMarker extends StatelessWidget {
+class LocatedMarker extends StatefulWidget {
   final Color color;
-  const LocatedMarker({super.key, required this.color});
+  final double headingDegrees;
+  final double? accuracyDegrees;
+  final bool isGpsHeading;
+
+  const LocatedMarker({
+    super.key,
+    required this.color,
+    this.headingDegrees = 0.0,
+    this.accuracyDegrees,
+    this.isGpsHeading = false,
+  });
+
+  @override
+  State<LocatedMarker> createState() => _LocatedMarkerState();
+}
+
+class _LocatedMarkerState extends State<LocatedMarker>
+    with SingleTickerProviderStateMixin {
+  Ticker? _ticker;
+  Duration _lastTick = Duration.zero;
+
+  late double _currentRadians;
+  late double _targetRadians;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentRadians = _degToRad(widget.headingDegrees);
+    _targetRadians = _currentRadians;
+    _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant LocatedMarker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.headingDegrees != oldWidget.headingDegrees) {
+      _updateTarget(widget.headingDegrees);
+    }
+  }
+
+  double _degToRad(double deg) =>
+      HeadingFusion.normalizeDegrees(deg) * math.pi / 180.0;
+
+  double _shortestAngleDelta(double from, double to) {
+    var diff = (to - from) % (2 * math.pi);
+    if (diff > math.pi) diff -= 2 * math.pi;
+    if (diff < -math.pi) diff += 2 * math.pi;
+    return diff;
+  }
+
+  void _updateTarget(double degrees) {
+    final nextRad = _degToRad(degrees);
+    final delta = _shortestAngleDelta(_currentRadians, nextRad);
+    _targetRadians = _currentRadians + delta;
+
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      setState(() => _currentRadians = _targetRadians);
+      return;
+    }
+
+    if (!(_ticker?.isActive ?? false)) {
+      _lastTick = Duration.zero;
+      _ticker?.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = _lastTick == Duration.zero
+        ? 1 / 60.0
+        : ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.001, 0.05);
+    _lastTick = elapsed;
+
+    final remaining = _targetRadians - _currentRadians;
+    if (remaining.abs() < 0.002) {
+      _ticker?.stop();
+      setState(() => _currentRadians = _targetRadians);
+      return;
+    }
+
+    // Frame-rate-independent exponential smoothing for fluid rotation.
+    final t = 1.0 - math.exp(-16.0 * dt);
+    setState(() {
+      _currentRadians += remaining * t;
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final coneHalfAngle = HeadingFusion.coneHalfAngleRadians(
+      accuracyDegrees: widget.accuracyDegrees,
+      isGpsHeading: widget.isGpsHeading,
+    );
     return CustomPaint(
-      size: const Size(24, 24),
-      painter: _StaticDotPainter(color: color),
+      size: const Size(56, 56),
+      painter: _StaticDotPainter(
+        color: widget.color,
+        headingRadians: _currentRadians,
+        coneHalfAngleRadians: coneHalfAngle,
+      ),
     );
   }
 }
 
 class _StaticDotPainter extends CustomPainter {
   final Color color;
-  const _StaticDotPainter({required this.color});
+  final double headingRadians;
+  final double coneHalfAngleRadians;
+
+  const _StaticDotPainter({
+    required this.color,
+    required this.headingRadians,
+    required this.coneHalfAngleRadians,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
+    const dotOuterRadius = 9.0;
+    const dotInnerRadius = 5.8;
+
+    // Soft directional field-of-view cone + tiny arrow (0 rad = North).
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(headingRadians);
+
+    const coneRadius = 26.0;
+    final coneRect = Rect.fromCircle(center: Offset.zero, radius: coneRadius);
+    final conePaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          color.withValues(alpha: 0.30),
+          color.withValues(alpha: 0.0),
+        ],
+      ).createShader(coneRect);
+    canvas.drawArc(
+      coneRect,
+      -math.pi / 2 - coneHalfAngleRadians,
+      coneHalfAngleRadians * 2,
+      true,
+      conePaint,
+    );
+
+    final tipY = -dotOuterRadius - 6.0;
+    final baseY = -dotOuterRadius - 0.5;
+    const halfWidth = 4.2;
+
+    final arrowPath = Path()
+      ..moveTo(0, tipY)
+      ..lineTo(halfWidth, baseY)
+      ..lineTo(0, baseY - 1.4)
+      ..lineTo(-halfWidth, baseY)
+      ..close();
+
+    canvas.drawPath(
+      arrowPath,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      arrowPath,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill,
+    );
+    canvas.restore();
 
     // Subtle drop shadow
     canvas.drawCircle(
       center + const Offset(0, 1.5),
-      size.width * 0.38,
+      dotOuterRadius,
       Paint()
         ..color = Colors.black.withValues(alpha: 0.22)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
@@ -40,7 +199,7 @@ class _StaticDotPainter extends CustomPainter {
     // White outer ring
     canvas.drawCircle(
       center,
-      size.width * 0.38,
+      dotOuterRadius,
       Paint()
         ..color = Colors.white
         ..style = PaintingStyle.fill,
@@ -49,7 +208,7 @@ class _StaticDotPainter extends CustomPainter {
     // Accent core
     canvas.drawCircle(
       center,
-      size.width * 0.24,
+      dotInnerRadius,
       Paint()
         ..color = color
         ..style = PaintingStyle.fill,
@@ -57,7 +216,10 @@ class _StaticDotPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StaticDotPainter old) => old.color != color;
+  bool shouldRepaint(_StaticDotPainter old) =>
+      old.color != color ||
+      old.headingRadians != headingRadians ||
+      old.coneHalfAngleRadians != coneHalfAngleRadians;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

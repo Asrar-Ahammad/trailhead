@@ -287,13 +287,14 @@ class _MainScaffoldState extends State<MainScaffold>
                                   child: Container(
                                     height: 60,
                                     decoration: BoxDecoration(
-                                      color: retroColors.surface.withValues(
-                                        alpha: isDarkMode ? 0.88 : 0.92,
-                                      ),
+                                      color: retroColors.surfaceRaised
+                                          .withValues(
+                                            alpha: isDarkMode ? 0.90 : 0.94,
+                                          ),
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
                                         color: retroColors.border.withValues(
-                                          alpha: 0.35,
+                                          alpha: isDarkMode ? 0.65 : 0.85,
                                         ),
                                         width: 1,
                                       ),
@@ -320,9 +321,8 @@ class _MainScaffoldState extends State<MainScaffold>
                                 visible: showActionFab,
                                 busy: showYouImportFab && youState.importing,
                                 colors: retroColors,
-                                isDarkMode: isDarkMode,
                                 icon: showYouImportFab
-                                    ? PhosphorIcons.upload
+                                    ? PhosphorIcons.uploadFill
                                     : PhosphorIcons.sparkleFill,
                                 tooltip: showYouImportFab
                                     ? 'Import GPX activity files'
@@ -364,7 +364,6 @@ class _SpringNavActionFab extends StatefulWidget {
   const _SpringNavActionFab({
     required this.visible,
     required this.colors,
-    required this.isDarkMode,
     required this.icon,
     required this.tooltip,
     required this.onTap,
@@ -373,7 +372,6 @@ class _SpringNavActionFab extends StatefulWidget {
 
   final bool visible;
   final AppColors colors;
-  final bool isDarkMode;
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
@@ -475,15 +473,6 @@ class _SpringNavActionFabState extends State<_SpringNavActionFab>
                 decoration: BoxDecoration(
                   color: widget.colors.accent,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: widget.isDarkMode ? 0.35 : 0.16,
-                      ),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
                 ),
                 child: widget.busy
                     ? Center(
