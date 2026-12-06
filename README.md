@@ -14,7 +14,7 @@ An offline-first Flutter running, walking, and daily activity tracker built with
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="https://www.figma.com/proto/qg8RMT9XWyzGgNBnfQ80rl/Trailhead"><img src="./docs/images/trailhead-figma-preview.png" alt="Trailhead Figma preview showing the icon set, color palette, and Home, Record, and You screens"></a></td>
+      <td align="center"><a href="https://www.figma.com/proto/qg8RMT9XWyzGgNBnfQ80rl/Trailhead"><img src="https://github.com/user-attachments/assets/fb0dc811-7700-47e5-9c2c-558d091fe572" alt="Trailhead Figma preview showing the icon set, color palette, and Home, Record, and You screens"></a></td>
     </tr>
   </tbody>
 </table>
