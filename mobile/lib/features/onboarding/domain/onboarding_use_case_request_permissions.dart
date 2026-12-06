@@ -8,6 +8,11 @@ class RequestOnboardingPermissions {
 
   Future<bool> call() async {
     if (!await foreground()) return false;
-    return background();
+    try {
+      await background();
+    } catch (_) {
+      // Foreground tracking is already authorized if background is declined.
+    }
+    return true;
   }
 }
