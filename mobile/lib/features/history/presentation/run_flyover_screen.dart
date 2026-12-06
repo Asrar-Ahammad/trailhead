@@ -14,6 +14,7 @@ import '../state_management/history_bloc_flyover_playback.dart';
 import 'widgets/flyover_3d_map_view.dart';
 import 'widgets/flyover_actions_pill.dart';
 import 'widgets/flyover_circle_button.dart';
+import 'widgets/flyover_map_controls.dart';
 import 'widgets/flyover_telemetry_hud.dart';
 import 'widgets/flyover_scrubber_controls.dart';
 import 'widgets/flyover_export_dialog.dart';
@@ -37,6 +38,9 @@ class _RunFlyoverScreenState extends State<RunFlyoverScreen> {
   late final FlyoverTimeline _timeline;
   late final FlyoverPlaybackBloc _playback;
   final GlobalKey _repaintKey = GlobalKey();
+  final GlobalKey<Flyover3DMapViewState> _mapKey = GlobalKey();
+  FlyoverMapStyle _mapStyle = FlyoverMapStyle.standard;
+  bool _isFollowing = true;
 
   @override
   void initState() {
@@ -97,8 +101,15 @@ class _RunFlyoverScreenState extends State<RunFlyoverScreen> {
                   children: [
                     Positioned.fill(
                       child: Flyover3DMapView(
+                        key: _mapKey,
                         timeline: _timeline,
                         playbackState: playbackState,
+                        mapStyle: _mapStyle,
+                        onFollowingChanged: (following) {
+                          if (_isFollowing != following && mounted) {
+                            setState(() => _isFollowing = following);
+                          }
+                        },
                       ),
                     ),
                     Positioned(
@@ -174,7 +185,21 @@ class _RunFlyoverScreenState extends State<RunFlyoverScreen> {
             ),
 
 
-          // 3. Bottom Scrubber & Controls Panel (Excluded from video export)
+          // 3. Map Controls (Excluded from video export)
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            right: 16,
+            bottom: MediaQuery.of(context).padding.bottom + 196,
+            child: FlyoverMapControls(
+              selectedStyle: _mapStyle,
+              onStyleChanged: (style) => setState(() => _mapStyle = style),
+              isFollowing: _isFollowing,
+              onRecenter: () => _mapKey.currentState?.reCenter(),
+            ),
+          ),
+
+          // 4. Bottom Scrubber & Controls Panel (Excluded from video export)
           Positioned(
             left: 0,
             right: 0,

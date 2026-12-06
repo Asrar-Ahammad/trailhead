@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -43,17 +42,21 @@ extension FlyoverMapStyleExt on FlyoverMapStyle {
 class Flyover3DMapView extends StatefulWidget {
   final FlyoverTimeline timeline;
   final FlyoverPlaybackState playbackState;
+  final FlyoverMapStyle mapStyle;
   final VoidCallback? onUserInteracted;
+  final ValueChanged<bool>? onFollowingChanged;
 
   const Flyover3DMapView({
     super.key,
     required this.timeline,
     required this.playbackState,
+    this.mapStyle = FlyoverMapStyle.standard,
     this.onUserInteracted,
+    this.onFollowingChanged,
   });
 
   @override
-  State<Flyover3DMapView> createState() => _Flyover3DMapViewState();
+  State<Flyover3DMapView> createState() => Flyover3DMapViewState();
 }
 
 // Tile URL constants
@@ -61,13 +64,11 @@ const _kOsmUrl        = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const _kEsriSatUrl    = 'https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const _kEsriTerrainUrl= 'https://services.arcgisonline.com/arcgis/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
 
-class _Flyover3DMapViewState extends State<Flyover3DMapView> {
+class Flyover3DMapViewState extends State<Flyover3DMapView> {
   final MapController _mapController = MapController();
   bool _isFollowing = true;
   double _currentZoom = 16.5;
   double _smoothedBearing = 0.0;
-  FlyoverMapStyle _mapStyle = FlyoverMapStyle.standard;
-  bool _showStylePicker = false;
 
   @override
   void initState() {
@@ -103,8 +104,11 @@ class _Flyover3DMapViewState extends State<Flyover3DMapView> {
     super.didUpdateWidget(oldWidget);
 
     // If playback is playing, always ensure camera following is active
-    if (widget.playbackState.isPlaying) {
+    if (widget.playbackState.isPlaying && !_isFollowing) {
       _isFollowing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onFollowingChanged?.call(true);
+      });
     }
 
     final sample = widget.playbackState.currentSample;
@@ -121,6 +125,7 @@ class _Flyover3DMapViewState extends State<Flyover3DMapView> {
     setState(() {
       _isFollowing = true;
     });
+    widget.onFollowingChanged?.call(true);
     _updateCamera(widget.playbackState.currentSample, immediate: true);
   }
 
@@ -136,7 +141,7 @@ class _Flyover3DMapViewState extends State<Flyover3DMapView> {
   }
 
   Widget _buildTileLayer(Brightness brightness) {
-    switch (_mapStyle) {
+    switch (widget.mapStyle) {
       // ── SATELLITE ──────────────────────────────────────────────────────────
       case FlyoverMapStyle.satellite:
         return Stack(
@@ -261,6 +266,7 @@ class _Flyover3DMapViewState extends State<Flyover3DMapView> {
                           setState(() {
                             _isFollowing = false;
                           });
+                          widget.onFollowingChanged?.call(false);
                           widget.onUserInteracted?.call();
                         }
                         _currentZoom = camera.zoom;
@@ -470,144 +476,6 @@ class _Flyover3DMapViewState extends State<Flyover3DMapView> {
                     ),
                   ),
                 ),
-              ),
-            ),
-
-            // Map Controls Column: Re-Center Button + Map Style Selector Pill & Dropdown (Positioned at bottom above scrubber)
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOutCubic,
-              right: 16,
-              bottom: MediaQuery.of(context).padding.bottom + 196,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Re-Center Button (Visible when user has panned away)
-                  if (!_isFollowing) ...[
-                    FloatingActionButton.small(
-                      heroTag: 'flyover_recenter_btn',
-                      backgroundColor: retroColors.surfaceRaised,
-                      foregroundColor: retroColors.accent,
-                      elevation: 0,
-                      onPressed: reCenter,
-                      child: const Icon(PhosphorIcons.crosshair, size: 20),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-
-                  // Dropdown style options (Expands upward above the pill toggle)
-                  if (_showStylePicker) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: retroColors.surface.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: retroColors.border.withValues(alpha: 0.4),
-                              width: 1,
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: FlyoverMapStyle.values.map((style) {
-                              final isSelected = style == _mapStyle;
-                              return GestureDetector(
-                                onTap: () => setState(() {
-                                  _mapStyle = style;
-                                  _showStylePicker = false;
-                                }),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? retroColors.accent.withValues(alpha: 0.18)
-                                        : Colors.transparent,
-                                    border: style != FlyoverMapStyle.values.last
-                                        ? Border(
-                                            bottom: BorderSide(
-                                              color: retroColors.border.withValues(alpha: 0.3),
-                                              width: 0.5,
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        style.icon,
-                                        size: 14,
-                                        color: isSelected ? retroColors.accent : retroColors.textSecondary,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        style.label,
-                                        style: GoogleFonts.spaceGrotesk(
-                                          fontSize: 12,
-                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                          color: isSelected ? retroColors.textPrimary : retroColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-
-                  // Style pill toggle
-                  GestureDetector(
-                    onTap: () => setState(() => _showStylePicker = !_showStylePicker),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: retroColors.surface.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: retroColors.border.withValues(alpha: 0.4),
-                              width: 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_mapStyle.icon, size: 14, color: retroColors.accent),
-                              const SizedBox(width: 5),
-                              Text(
-                                _mapStyle.label,
-                                style: GoogleFonts.spaceGrotesk(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
-                                  color: retroColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                _showStylePicker ? PhosphorIcons.caretDown : PhosphorIcons.caretUp,
-                                size: 11,
-                                color: retroColors.textSecondary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],
