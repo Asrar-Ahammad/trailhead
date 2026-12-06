@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/shared/widgets/pressable_scale.dart';
@@ -43,7 +45,7 @@ class _OnboardingTrackingPreviewCard extends StatelessWidget {
                   _PulseDot(color: colors.success, animate: isActive),
                   const SizedBox(width: 8),
                   Text(
-                    'GPS ACTIVE',
+                    'GPS LOCKED',
                     style: AppTextStyles.labelCaps(color: colors.success),
                   ),
                 ],
@@ -205,13 +207,13 @@ Widget _buildStatItem(String label, String value, AppColors colors) {
 }
 
 // ---------------------------------------------------------------------------
-// Preview 2: Shoe Rotation Card
+// Preview 2: Interactive Shoe Rotation Card
 // ---------------------------------------------------------------------------
 Widget onboardingShoePreview(AppColors colors, {bool isActive = true}) {
   return _OnboardingShoePreviewCard(colors: colors, isActive: isActive);
 }
 
-class _OnboardingShoePreviewCard extends StatelessWidget {
+class _OnboardingShoePreviewCard extends StatefulWidget {
   const _OnboardingShoePreviewCard({
     required this.colors,
     required this.isActive,
@@ -221,9 +223,42 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
   final bool isActive;
 
   @override
+  State<_OnboardingShoePreviewCard> createState() =>
+      _OnboardingShoePreviewCardState();
+}
+
+class _OnboardingShoePreviewCardState
+    extends State<_OnboardingShoePreviewCard> {
+  int _selectedShoe = 0;
+
+  static const _shoes = [
+    (
+      label: 'TEMPO',
+      name: 'Endorphin Speed 3',
+      role: 'Daily Trainer & Tempos',
+      km: 342.0,
+      limit: 600.0,
+      status: '57% USED',
+      isWarning: false,
+    ),
+    (
+      label: 'DAILY',
+      name: 'Pegasus 41',
+      role: 'Easy & Recovery Miles',
+      km: 528.0,
+      limit: 600.0,
+      status: 'RETIRE SOON',
+      isWarning: true,
+    ),
+  ];
+
+  @override
   Widget build(BuildContext context) {
+    final colors = widget.colors;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final targetKm = isActive ? 342.0 : 0.0;
+    final shoe = _shoes[_selectedShoe];
+    final targetKm = widget.isActive ? shoe.km : 0.0;
+    final badgeColor = shoe.isWarning ? colors.warning : colors.success;
 
     return _PreviewCardShell(
       colors: colors,
@@ -231,6 +266,47 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Interactive rotation switcher
+          Row(
+            children: [
+              for (var i = 0; i < _shoes.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: PressableScale(
+                    onTap: () {
+                      if (_selectedShoe == i) return;
+                      context.read<HapticsCubit>().selectionClick();
+                      setState(() => _selectedShoe = i);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      decoration: BoxDecoration(
+                        color: _selectedShoe == i
+                            ? colors.accentMuted
+                            : colors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _selectedShoe == i
+                              ? colors.accent
+                              : colors.border,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        _shoes[i].label,
+                        style: AppTextStyles.labelCaps(
+                          color: _selectedShoe == i
+                              ? colors.accent
+                              : colors.textSecondary,
+                        ).copyWith(fontSize: 10),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               Container(
@@ -251,12 +327,12 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Endorphin Speed 3',
+                      shoe.name,
                       style: AppTextStyles.title(color: colors.textPrimary),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Daily Trainer & Tempos',
+                      shoe.role,
                       style: AppTextStyles.bodyMedium(
                         color: colors.textSecondary,
                       ),
@@ -266,24 +342,24 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerLeft,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: colors.success.withValues(alpha: 0.15),
+                color: badgeColor.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                'HEALTHY',
+                shoe.status,
                 style: AppTextStyles.labelCaps(
-                  color: colors.success,
+                  color: badgeColor,
                 ).copyWith(fontSize: 10),
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           // Kinetic Mileage Count-Up & Progress Bar
           TweenAnimationBuilder<double>(
             tween: Tween<double>(
@@ -292,7 +368,7 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
             ),
             duration: reduceMotion
                 ? Duration.zero
-                : const Duration(milliseconds: 680),
+                : const Duration(milliseconds: 550),
             curve: Curves.easeOutCubic,
             builder: (context, km, _) {
               return Column(
@@ -313,7 +389,7 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '600 km limit',
+                        '${shoe.limit.round()} km limit',
                         style: AppTextStyles.bodyMedium(
                           color: colors.textSecondary,
                         ),
@@ -324,28 +400,17 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(6),
                     child: LinearProgressIndicator(
-                      value: (km / 600.0).clamp(0.0, 1.0),
+                      value: (km / shoe.limit).clamp(0.0, 1.0),
                       minHeight: 8,
                       backgroundColor: colors.surface,
-                      valueColor: AlwaysStoppedAnimation(colors.accent),
+                      valueColor: AlwaysStoppedAnimation(
+                        shoe.isWarning ? colors.warning : colors.accent,
+                      ),
                     ),
                   ),
                 ],
               );
             },
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Icon(PhosphorIcons.camera, color: colors.textSecondary, size: 16),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  'Photo inspection enabled',
-                  style: AppTextStyles.label(color: colors.textSecondary),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -354,13 +419,13 @@ class _OnboardingShoePreviewCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Preview 3: AI Race Predictor
+// Preview 3: Interactive Race Predictor
 // ---------------------------------------------------------------------------
 Widget onboardingPredictionsPreview(AppColors colors, {bool isActive = true}) {
   return _OnboardingPredictionsPreviewCard(colors: colors, isActive: isActive);
 }
 
-class _OnboardingPredictionsPreviewCard extends StatelessWidget {
+class _OnboardingPredictionsPreviewCard extends StatefulWidget {
   const _OnboardingPredictionsPreviewCard({
     required this.colors,
     required this.isActive,
@@ -370,7 +435,23 @@ class _OnboardingPredictionsPreviewCard extends StatelessWidget {
   final bool isActive;
 
   @override
+  State<_OnboardingPredictionsPreviewCard> createState() =>
+      _OnboardingPredictionsPreviewCardState();
+}
+
+class _OnboardingPredictionsPreviewCardState
+    extends State<_OnboardingPredictionsPreviewCard> {
+  int _selectedIndex = 0;
+
+  static const _races = [
+    (event: '5K ROAD RACE', time: '21:14', pace: '4:15 /km'),
+    (event: '10K CLASSIC', time: '44:32', pace: '4:27 /km'),
+    (event: 'HALF MARATHON', time: '1:38:47', pace: '4:41 /km'),
+  ];
+
+  @override
   Widget build(BuildContext context) {
+    final colors = widget.colors;
     return _PreviewCardShell(
       colors: colors,
       child: Column(
@@ -384,32 +465,46 @@ class _OnboardingPredictionsPreviewCard extends StatelessWidget {
             runSpacing: 8,
             children: [
               Text(
-                'PROJECTED FINISH TIMES',
+                'TAP TO INSPECT TARGET',
                 style: AppTextStyles.labelCaps(color: colors.accent),
               ),
               Icon(PhosphorIcons.chartLineUpFill, color: colors.accent, size: 18),
             ],
           ),
-          const SizedBox(height: 16),
-          _buildRaceTile('5K ROAD RACE', '21:15', '4:15 /km', colors, 0, isActive),
-          const SizedBox(height: 8),
-          _buildRaceTile('10K CLASSIC', '44:30', '4:27 /km', colors, 1, isActive),
-          const SizedBox(height: 8),
-          _buildRaceTile('HALF MARATHON', '1:38:50', '4:41 /km', colors, 2, isActive),
+          const SizedBox(height: 14),
+          for (var i = 0; i < _races.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _buildRaceTile(
+              event: _races[i].event,
+              time: _races[i].time,
+              pace: _races[i].pace,
+              colors: colors,
+              index: i,
+              isActive: widget.isActive,
+              isSelected: _selectedIndex == i,
+              onTap: () {
+                if (_selectedIndex == i) return;
+                context.read<HapticsCubit>().selectionClick();
+                setState(() => _selectedIndex = i);
+              },
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-Widget _buildRaceTile(
-  String event,
-  String time,
-  String pace,
-  AppColors colors,
-  int index,
-  bool isActive,
-) {
+Widget _buildRaceTile({
+  required String event,
+  required String time,
+  required String pace,
+  required AppColors colors,
+  required int index,
+  required bool isActive,
+  required bool isSelected,
+  required VoidCallback onTap,
+}) {
   return TweenAnimationBuilder<double>(
     tween: Tween<double>(begin: 0.0, end: isActive ? 1.0 : 0.0),
     duration: Duration(milliseconds: 340 + (index * 90)),
@@ -424,49 +519,58 @@ Widget _buildRaceTile(
         ),
       );
     },
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                event,
-                style: AppTextStyles.bodyMediumBold(color: colors.textPrimary),
-              ),
-              Text(
-                pace,
-                style: AppTextStyles.label(
-                  color: colors.textSecondary,
-                ).copyWith(fontSize: 11),
-              ),
-            ],
+    child: PressableScale(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? colors.accent.withValues(alpha: 0.12)
+              : colors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected ? colors.accent : colors.border,
           ),
-          Text(
-            time,
-            style: AppTextStyles.displayMedium(color: colors.accent).copyWith(
-              fontSize: 24,
-              fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  event,
+                  style: AppTextStyles.bodyMediumBold(color: colors.textPrimary),
+                ),
+                Text(
+                  pace,
+                  style: AppTextStyles.label(
+                    color: colors.textSecondary,
+                  ).copyWith(fontSize: 11),
+                ),
+              ],
             ),
-          ),
-        ],
+            Text(
+              time,
+              style: AppTextStyles.displayMedium(
+                color: isSelected ? colors.accent : colors.textPrimary,
+              ).copyWith(
+                fontSize: 24,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
 }
 
 // ---------------------------------------------------------------------------
-// Preview 4: Permissions / Ready
+// Preview 4: Value-First Permission Priming Card
 // ---------------------------------------------------------------------------
 Widget onboardingPermissionsPreview(
   AppColors colors, {
@@ -485,14 +589,14 @@ Widget onboardingPermissionsPreview(
             Icon(
               isGranted
                   ? PhosphorIcons.checkCircleFill
-                  : PhosphorIcons.shieldCheckBold,
+                  : PhosphorIcons.shieldCheckFill,
               color: isGranted ? colors.success : colors.accent,
               size: 24,
             ),
             const SizedBox(width: 10),
             Flexible(
               child: Text(
-                isGranted ? 'PERMISSIONS READY' : 'QUICK SETUP',
+                isGranted ? 'READY TO RECORD' : 'PRIVATE BY DESIGN',
                 style: AppTextStyles.labelCaps(
                   color: isGranted ? colors.success : colors.accent,
                 ),
@@ -503,15 +607,15 @@ Widget onboardingPermissionsPreview(
         const SizedBox(height: 14),
         _buildPermBullet(
           icon: PhosphorIcons.navigationArrowFill,
-          title: 'Location Services',
-          desc: 'Map routes & live pace calculation',
+          title: 'Accurate Route & Splits',
+          desc: 'Record GPS paths even when your screen is off',
           colors: colors,
         ),
         const SizedBox(height: 10),
         _buildPermBullet(
           icon: PhosphorIcons.footprintsFill,
-          title: 'Physical Activity',
-          desc: 'Step count & cadence metrics',
+          title: 'Live Cadence Sensing',
+          desc: 'Measure steps & stride rhythm without extra gear',
           colors: colors,
         ),
         const SizedBox(height: 16),
@@ -541,7 +645,7 @@ Widget onboardingPermissionsPreview(
                 : Text(
                     isGranted
                         ? '✓ PERMISSIONS GRANTED'
-                        : 'ENABLE PERMISSIONS NOW',
+                        : 'ALLOW LOCATION & MOTION',
                     textAlign: TextAlign.center,
                     style: AppTextStyles.labelCaps(
                       color: isGranted ? colors.success : colors.accent,
