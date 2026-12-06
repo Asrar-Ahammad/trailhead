@@ -9,15 +9,9 @@ import '../../run_tracking/data/models/run_point_isar.dart';
 import '../../../shared/files/downloads_directory.dart';
 
 class GpxExportUtil {
-  /// Saves a single run's GPX file into Downloads/Trailhead_GPX/
+  /// Saves a single run's GPX file into user-visible Downloads/Trailhead_GPX/
   static Future<File> saveRunGpxToDownloads(RunIsar run, List<RunPointIsar> points) async {
     final gpxXml = generateGpxXml(run, points);
-
-    final downloadDir = await resolveDownloadsDirectory();
-    final gpxDir = Directory('${downloadDir.path}/Trailhead_GPX');
-    if (!await gpxDir.exists()) {
-      await gpxDir.create(recursive: true);
-    }
 
     final dateStr = run.startTime != null
         ? '${run.startTime!.year}${run.startTime!.month.toString().padLeft(2, '0')}${run.startTime!.day.toString().padLeft(2, '0')}'
@@ -35,9 +29,12 @@ class GpxExportUtil {
     final cleanTitle = safeTitle.isEmpty || safeTitle == '_' ? 'run' : safeTitle;
     final fileName = 'trailhead_${cleanTitle}_${distKm}km_$dateStr.gpx';
 
-    final file = File('${gpxDir.path}/$fileName');
-    await file.writeAsString(gpxXml);
-    return file;
+    return saveTextFileToDownloads(
+      fileName: fileName,
+      content: gpxXml,
+      subDir: 'Trailhead_GPX',
+      mimeType: 'application/gpx+xml',
+    );
   }
 
   static Future<void> exportAndShareRun(RunIsar run, List<RunPointIsar> points) async {

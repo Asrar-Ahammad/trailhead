@@ -2,7 +2,6 @@ import '../domain/history_use_case_biometrics.dart';
 import 'widgets/history_widget_biometrics.dart';
 import 'widgets/history_primary_metric.dart';
 import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
-import 'package:trailhead_mobile/shared/widgets/shoe_photo.dart';
 import 'package:path/path.dart' as paths;
 import '../state_management/history_bloc_route_points.dart';
 import '../state_management/history_bloc_activity_actions.dart';
@@ -11,6 +10,7 @@ import '../../../shared/state_management/global/shoes_cubit_inventory.dart';
 import '../../shoes/domain/shoes_repository_inventory.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'widgets/history_widget_shoe_card.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
@@ -30,7 +30,6 @@ import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/stat
 import 'package:trailhead_mobile/features/history/presentation/widgets/run_splits_table.dart';
 import 'package:trailhead_mobile/features/history/presentation/widgets/run_charts_section.dart';
 import 'package:trailhead_mobile/features/history/presentation/widgets/results_section.dart';
-import 'package:trailhead_mobile/features/shoes/presentation/shoe_dashboard_screen.dart';
 import 'package:trailhead_mobile/features/weather/application/weather_utils.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
@@ -77,10 +76,13 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
     } else if (state.file case final file?) {
       context.read<HapticsCubit>().mediumImpact();
       context.read<AudioCubit>().playToggleSwitch();
+      final folderLabel = Theme.of(context).platform == TargetPlatform.iOS
+          ? 'Files > Trailhead/Trailhead_GPX'
+          : 'Downloads/Trailhead_GPX';
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'Saved GPX to Downloads/Trailhead_GPX/:\n${paths.basename(file.path)}',
+            'Saved GPX to $folderLabel/:\n${paths.basename(file.path)}',
           ),
           duration: const Duration(seconds: 5),
           action: SnackBarAction(
@@ -276,95 +278,9 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                     color: retroColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
 
-                // 3. Shoe Info Pill (if tracked)
-                if (run.clientShoeId != null)
-                  context.watch<ShoesCubit>().state.when(
-                    data: (inventory) {
-                      final shoe = findTrackedShoe(
-                        inventory,
-                        run.clientShoeId!,
-                      );
-                      if (shoe == null) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 20.0),
-                        child: InkWell(
-                          onTap: () {
-                            AppNavigator.push(
-                              context,
-                              AppNavigator.materialPageRoute(
-                                builder: (context) =>
-                                    ShoeDashboardScreen(shoe: shoe),
-                              ),
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 8.0,
-                              horizontal: 12.0,
-                            ),
-                            decoration: BoxDecoration(
-                              color: retroColors.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: retroColors.border.withValues(
-                                  alpha: 0.5,
-                                ),
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ShoePhoto(
-                                  source: shoe.imageUrl,
-                                  size: 36,
-                                  color: retroColors.accent,
-                                  background: retroColors.surfaceRaised,
-                                ),
-                                const SizedBox(width: 12),
-                                Flexible(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        shoe.name ?? 'Unknown Shoe',
-                                        style: AppTextStyles.bodyMediumBold(
-                                          color: retroColors.textPrimary,
-                                        ),
-                                      ),
-                                      if (shoe.brand != null &&
-                                          shoe.brand!.isNotEmpty)
-                                        Text(
-                                          shoe.brand!.toUpperCase(),
-                                          style: AppTextStyles.labelCaps(
-                                            color: retroColors.textSecondary,
-                                          ).copyWith(fontSize: 10),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Icon(
-                                  PhosphorIcons.caretRight,
-                                  color: retroColors.textSecondary,
-                                  size: 14,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    loading: () => const SizedBox.shrink(),
-                    error: (_, __) => const SizedBox.shrink(),
-                  ),
-
-                // 4. Hero Primary 3-Metric Panel (Distance, Time, Pace)
+                // 3. Hero Primary 3-Metric Panel (Distance, Time, Pace)
                 Container(
                   decoration: BoxDecoration(
                     color: retroColors.surface,
@@ -505,7 +421,28 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                     );
                   },
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
+
+                // 5. Gear Worn Card (if tracked)
+                if (run.clientShoeId != null)
+                  context.watch<ShoesCubit>().state.when(
+                    data: (inventory) {
+                      final shoe = findTrackedShoe(
+                        inventory,
+                        run.clientShoeId!,
+                      );
+                      if (shoe == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 28),
+                        child: HistoryActivityShoeCard(
+                          shoe: shoe,
+                          colors: retroColors,
+                        ),
+                      );
+                    },
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, _) => const SizedBox.shrink(),
+                  ),
 
                 // 6. Splits Table
                 rawPointsAsync.when(
@@ -983,68 +920,32 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                 height: 20,
                 color: retroColors.border.withValues(alpha: 0.35),
               ),
-              PopupMenuButton<String>(
-                padding: EdgeInsets.zero,
-                color: retroColors.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(
-                    color: retroColors.border.withValues(alpha: 0.3),
-                    width: 1,
-                  ),
-                ),
-                onSelected: (value) =>
-                    _onMenuSelected(context, retroColors, value),
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'download_gpx',
-                    child: Row(
-                      children: [
-                        Icon(
-                          PhosphorIcons.downloadSimple,
+              Tooltip(
+                message: 'More options',
+                child: Material(
+                  color: Colors.transparent,
+                  child: Builder(
+                    builder: (buttonContext) => InkWell(
+                      borderRadius: const BorderRadius.horizontal(
+                        right: Radius.circular(24),
+                      ),
+                      onTap: () => _openMoreMenu(
+                        buttonContext,
+                        context,
+                        retroColors,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Icon(
+                          PhosphorIcons.dotsThreeVertical,
                           color: retroColors.textPrimary,
                           size: 20,
                         ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Download GPX',
-                          style: AppTextStyles.bodyMedium(
-                            color: retroColors.textPrimary,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(
-                          PhosphorIcons.trash,
-                          color: retroColors.error,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Delete Run',
-                          style: AppTextStyles.bodyMedium(
-                            color: retroColors.error,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  child: Icon(
-                    PhosphorIcons.dotsThreeVertical,
-                    color: retroColors.textPrimary,
-                    size: 20,
                   ),
                 ),
               ),
@@ -1089,6 +990,94 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
           ),
         ),
       );
+    }
+  }
+
+  Future<void> _openMoreMenu(
+    BuildContext buttonContext,
+    BuildContext screenContext,
+    AppColors retroColors,
+  ) async {
+    final buttonBox = buttonContext.findRenderObject() as RenderBox?;
+    final overlayBox =
+        Overlay.maybeOf(buttonContext)?.context.findRenderObject()
+            as RenderBox?;
+    if (buttonBox == null ||
+        overlayBox == null ||
+        !buttonBox.attached ||
+        !overlayBox.attached ||
+        !buttonBox.hasSize ||
+        !overlayBox.hasSize) {
+      return;
+    }
+
+    context.read<HapticsCubit>().lightImpact();
+    final topLeft = buttonBox.localToGlobal(
+      Offset(0, buttonBox.size.height + 8),
+      ancestor: overlayBox,
+    );
+    final bottomRight = buttonBox.localToGlobal(
+      buttonBox.size.bottomRight(const Offset(0, 8)),
+      ancestor: overlayBox,
+    );
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(topLeft, bottomRight),
+      Offset.zero & overlayBox.size,
+    );
+
+    final selected = await showMenu<String>(
+      context: buttonContext,
+      position: position,
+      color: retroColors.surface,
+      elevation: 6,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: retroColors.border.withValues(alpha: 0.45),
+          width: 1,
+        ),
+      ),
+      items: [
+        PopupMenuItem<String>(
+          value: 'download_gpx',
+          child: Row(
+            children: [
+              Icon(
+                PhosphorIcons.downloadSimple,
+                color: retroColors.textPrimary,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Download GPX',
+                style: AppTextStyles.bodyMedium(color: retroColors.textPrimary),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem<String>(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(
+                PhosphorIcons.trash,
+                color: retroColors.error,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Delete Run',
+                style: AppTextStyles.bodyMedium(color: retroColors.error),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (selected != null && screenContext.mounted) {
+      await _onMenuSelected(screenContext, retroColors, selected);
     }
   }
 

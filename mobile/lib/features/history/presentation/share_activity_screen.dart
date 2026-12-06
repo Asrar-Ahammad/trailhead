@@ -180,24 +180,23 @@ class _ShareActivityScreenState extends State<ShareActivityScreen> {
                 ),
               ],
             ),
-            body: Stack(
+            body: Column(
               children: [
-                Positioned.fill(
-                  bottom: MediaQuery.of(context).padding.bottom + 204,
-                  child: ShareActivityCanvas(
-                    previewKey: _previewKey,
-                    run: widget.run,
-                    points: widget.points,
-                    maxElevationM: widget.maxElevationM,
-                    state: state,
+                Expanded(
+                  child: RepaintBoundary(
+                    child: ShareActivityCanvas(
+                      previewKey: _previewKey,
+                      run: widget.run,
+                      points: widget.points,
+                      maxElevationM: widget.maxElevationM,
+                      state: state,
+                    ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: ShareActivityToolbar(
-                    state: state,
-                    onPickPhoto: (source) => _pickPhoto(context, source),
-                  ),
+                ShareActivityToolbar(
+                  state: state,
+                  hasRoutePoints: widget.points.length >= 2,
+                  onPickPhoto: (source) => _pickPhoto(context, source),
                 ),
               ],
             ),

@@ -1,14 +1,13 @@
-import 'widgets/onboarding_widget_kinetic_headline.dart';
-import 'widgets/onboarding_widget_slide.dart';
-import 'widgets/onboarding_widget_tour_previews.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:trailhead_mobile/features/navigation/presentation/navigation_scaffold_main_tabs.dart';
+import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_steps.dart';
+import 'package:trailhead_mobile/features/onboarding/state_management/onboarding_bloc_setup.dart';
+import 'package:trailhead_mobile/features/onboarding/state_management/onboarding_cubit_setup.dart';
+import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
-import 'package:trailhead_mobile/features/navigation/presentation/navigation_scaffold_main_tabs.dart';
-import '../state_management/onboarding_bloc_setup.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
@@ -18,24 +17,28 @@ class OnboardingScreen extends StatelessWidget {
   const OnboardingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => context.read<CreateOnboardingBloc>()(),
-    child: const _OnboardingTour(),
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(create: (_) => context.read<CreateOnboardingBloc>()()),
+      BlocProvider(create: (_) => context.read<CreateOnboardingSetupCubit>()()),
+    ],
+    child: const _OnboardingFlow(),
   );
 }
 
-class _OnboardingTour extends StatefulWidget {
-  const _OnboardingTour();
+class _OnboardingFlow extends StatefulWidget {
+  const _OnboardingFlow();
 
   @override
-  State<_OnboardingTour> createState() => _OnboardingScreenState();
+  State<_OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
-class _OnboardingScreenState extends State<_OnboardingTour> {
+class _OnboardingFlowState extends State<_OnboardingFlow> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
+  bool _goingForward = true;
 
-  final int _totalPages = 4;
+  static const int _totalSteps = 5;
 
   @override
   void dispose() {
@@ -44,16 +47,28 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
   }
 
   void _onPageChanged(int index) {
-    setState(() => _currentPage = index);
+    setState(() {
+      _goingForward = index >= _currentPage;
+      _currentPage = index;
+    });
     context.read<HapticsCubit>().selectionClick();
+  }
+
+  void _previousPage() {
+    if (_currentPage <= 0) return;
+    context.read<HapticsCubit>().lightImpact();
+    _pageController.previousPage(
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _nextPage() {
     context.read<AudioCubit>().playNavRecord();
     context.read<HapticsCubit>().lightImpact();
-    if (_currentPage < _totalPages - 1) {
+    if (_currentPage < _totalSteps - 1) {
       _pageController.nextPage(
-        duration: const Duration(milliseconds: 350),
+        duration: const Duration(milliseconds: 340),
         curve: Curves.easeOutCubic,
       );
     } else {
@@ -61,10 +76,18 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
     }
   }
 
-  void _finishOnboarding() {
+  Future<void> _finishOnboarding() async {
     context.read<AudioCubit>().playRunStart();
     context.read<HapticsCubit>().mediumImpact();
-    context.read<OnboardingBloc>().add(OnboardingAction.finish);
+    final onboardingBloc = context.read<OnboardingBloc>();
+    try {
+      await context.read<OnboardingSetupCubit>().persistPreferences();
+    } catch (_) {
+      // Proceed even if preference persistence hits a transient issue.
+    }
+    if (mounted) {
+      onboardingBloc.add(OnboardingAction.finish);
+    }
   }
 
   void _requestPermissions() {
@@ -81,11 +104,11 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
       return;
     }
     final message = switch (status) {
-      OnboardingStatus.granted => 'Permissions configured!',
+      OnboardingStatus.granted => 'Location & motion enabled!',
       OnboardingStatus.denied =>
-        'Location permissions are incomplete. You can retry or continue.',
+        'Permissions skipped — you can enable them anytime in Settings.',
       OnboardingStatus.saveFailed =>
-        'Could not save the tour. Please try again.',
+        'Could not save onboarding state. Please try again.',
       _ => null,
     };
     if (message != null) {
@@ -98,7 +121,8 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    final isLastPage = _currentPage == _totalPages - 1;
+    final isLastPage = _currentPage == _totalSteps - 1;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return BlocListener<OnboardingBloc, OnboardingStatus>(
       listener: _onStatusChanged,
@@ -107,68 +131,85 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
         body: SafeArea(
           child: Column(
             children: [
-              // Top Bar: Logo + Skip
+              // Top Navigation Bar (Back + Brand + Skip)
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
+                  horizontal: 20,
                   vertical: 12,
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: colors.accent.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: colors.accent.withValues(alpha: 0.3),
-                              ),
-                            ),
-                            child: Icon(
-                              PhosphorIcons.navigationArrowFill,
-                              color: colors.accent,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              'TRAILHEAD',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.title(
-                                color: colors.textPrimary,
-                              ).copyWith(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 2.0,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_currentPage > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: IconButton(
+                              onPressed: _previousPage,
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Back',
+                              icon: Icon(
+                                PhosphorIcons.arrowLeftBold,
+                                color: colors.textSecondary,
+                                size: 18,
                               ),
                             ),
                           ),
-                        ],
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: colors.accent.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            PhosphorIcons.pathBold,
+                            color: colors.accent,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'TRAILHEAD',
+                          style: AppTextStyles.title(
+                            color: colors.textPrimary,
+                          ).copyWith(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 2.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Visibility(
+                      visible: !isLastPage,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: AnimatedOpacity(
+                        opacity: isLastPage ? 0.0 : 1.0,
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        child: TextButton(
+                          onPressed: isLastPage ? null : _finishOnboarding,
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.textSecondary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                          ),
+                          child: Text(
+                            'SKIP',
+                            style: AppTextStyles.labelCaps(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                    if (!isLastPage)
-                      TextButton(
-                        onPressed: _finishOnboarding,
-                        style: TextButton.styleFrom(
-                          foregroundColor: colors.textSecondary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                        ),
-                        child: Text(
-                          'SKIP',
-                          style: AppTextStyles.labelCaps(
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -185,11 +226,11 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: AnimatedFractionallySizedBox(
-                        duration: MediaQuery.disableAnimationsOf(context)
+                        duration: reduceMotion
                             ? Duration.zero
                             : const Duration(milliseconds: 280),
                         curve: Curves.easeOutCubic,
-                        widthFactor: (_currentPage + 1) / _totalPages,
+                        widthFactor: (_currentPage + 1) / _totalSteps,
                         child: Container(color: colors.accent),
                       ),
                     ),
@@ -197,7 +238,7 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                 ),
               ),
 
-              // Main PageView Slides
+              // 5-Step Interactive Onboarding PageView
               Expanded(
                 child: AnimatedBuilder(
                   animation: _pageController,
@@ -213,97 +254,44 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                       controller: _pageController,
                       onPageChanged: _onPageChanged,
                       children: [
-                        OnboardingSlide(
+                        OnboardingWelcomeStep(
                           colors: colors,
-                          badge: 'YOUR RUNS // REIMAGINED',
-                          slideIndex: 0,
-                          totalSlides: _totalPages,
                           isActive: _currentPage == 0,
                           pageOffset: offsetFor(0),
-                          kineticLines: const [
-                            OnboardingKineticLine(text: 'OWN EVERY'),
-                            OnboardingKineticLine(
-                              text: 'KILOMETER',
-                              isAccent: true,
-                            ),
-                          ],
-                          description:
-                              'Know your exact pace, route, and cadence the moment your foot hits the pavement — with real-time audio cues built around you.',
-                          preview: onboardingTrackingPreview(
-                            colors,
-                            isActive: _currentPage == 0,
-                          ),
+                          totalSteps: _totalSteps,
                         ),
-                        OnboardingSlide(
+                        OnboardingGoalStep(
                           colors: colors,
-                          badge: 'YOUR GEAR // PROTECTED',
-                          slideIndex: 1,
-                          totalSlides: _totalPages,
                           isActive: _currentPage == 1,
                           pageOffset: offsetFor(1),
-                          kineticLines: const [
-                            OnboardingKineticLine(text: 'NEVER OVER-RUN'),
-                            OnboardingKineticLine(
-                              text: 'A PAIR AGAIN',
-                              isAccent: true,
-                            ),
-                          ],
-                          description:
-                              'Worn foam sneaks up on your knees. Track every shoe in your rotation and get a heads-up before cushioning fades.',
-                          preview: onboardingShoePreview(
-                            colors,
-                            isActive: _currentPage == 1,
-                          ),
+                          totalSteps: _totalSteps,
                         ),
-                        OnboardingSlide(
+                        OnboardingTargetStep(
                           colors: colors,
-                          badge: 'YOUR PACE // DECODED',
-                          slideIndex: 2,
-                          totalSlides: _totalPages,
                           isActive: _currentPage == 2,
                           pageOffset: offsetFor(2),
-                          kineticLines: const [
-                            OnboardingKineticLine(text: 'SEE YOUR NEXT'),
-                            OnboardingKineticLine(
-                              text: 'FINISH TIME',
-                              isAccent: true,
-                            ),
-                          ],
-                          description:
-                              'Every run teaches your pace curve. Get grounded 5K, 10K, and Half Marathon targets built from your own training.',
-                          preview: onboardingPredictionsPreview(
-                            colors,
-                            isActive: _currentPage == 2,
-                          ),
+                          totalSteps: _totalSteps,
                         ),
-                        OnboardingSlide(
+                        OnboardingRoadmapStep(
                           colors: colors,
-                          badge: 'YOUR DATA // YOUR DEVICE',
-                          slideIndex: 3,
-                          totalSlides: _totalPages,
                           isActive: _currentPage == 3,
                           pageOffset: offsetFor(3),
-                          kineticLines: const [
-                            OnboardingKineticLine(text: 'NEVER LOSE'),
-                            OnboardingKineticLine(
-                              text: 'A SINGLE RUN',
-                              isAccent: true,
-                            ),
-                          ],
-                          description:
-                              'No accounts, no cloud lock-in, no tracking. Grant location and motion access once so your runs record effortlessly.',
-                          preview: onboardingPermissionsPreview(
-                            colors,
-                            requesting: context.select(
-                              (OnboardingBloc bloc) =>
-                                  bloc.state == OnboardingStatus.requesting,
-                            ),
-                            isGranted: context.select(
-                              (RunTrackerCubit tracker) =>
-                                  tracker.state.permissionsGranted,
-                            ),
-                            onRequest: _requestPermissions,
+                          totalSteps: _totalSteps,
+                        ),
+                        OnboardingPermissionsStep(
+                          colors: colors,
+                          isActive: _currentPage == 4,
+                          pageOffset: offsetFor(4),
+                          totalSteps: _totalSteps,
+                          requesting: context.select(
+                            (OnboardingBloc bloc) =>
+                                bloc.state == OnboardingStatus.requesting,
                           ),
+                          isGranted: context.select(
+                            (RunTrackerCubit tracker) =>
+                                tracker.state.permissionsGranted,
+                          ),
+                          onRequest: _requestPermissions,
                         ),
                       ],
                     );
@@ -311,96 +299,124 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                 ),
               ),
 
-              // Bottom Navigation & CTA Area
+              // Bottom Action CTA
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Page Indicators
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(_totalPages, (index) {
-                        final isActive = index == _currentPage;
-                        final reduceMotion =
-                            MediaQuery.disableAnimationsOf(context);
-                        return AnimatedContainer(
-                          duration: reduceMotion
-                              ? Duration.zero
-                              : const Duration(milliseconds: 250),
-                          curve: Curves.easeOutCubic,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          height: 6,
-                          width: isActive ? 28 : 8,
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? colors.accent
-                                : colors.textSecondary.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        );
-                      }),
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                child: PressableScale(
+                  onTap: _nextPage,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
                     ),
-                    const SizedBox(height: 24),
-
-                    // Main Button
-                    PressableScale(
-                      onTap: _nextPage,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 56),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: colors.accent,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors.accent.withValues(alpha: 0.35),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
                         ),
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: colors.accent,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: colors.accent.withValues(alpha: 0.35),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: AnimatedSwitcher(
-                                duration: MediaQuery.disableAnimationsOf(context)
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 180),
-                                child: Text(
-                                  switch (_currentPage) {
-                                    0 => 'NEXT: GEAR HEALTH',
-                                    1 => 'NEXT: RACE PACE',
-                                    2 => 'NEXT: QUICK SETUP',
-                                    _ => 'START RUNNING',
-                                  },
-                                  key: ValueKey(_currentPage),
-                                  style: AppTextStyles.bodyLargeBold(
-                                    color: Colors.white,
-                                  ).copyWith(letterSpacing: 1.0),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              isLastPage
-                                  ? PhosphorIcons.navigationArrowFill
-                                  : PhosphorIcons.arrowRightBold,
-                              color: Colors.white,
-                              size: 18,
-                            ),
-                          ],
-                        ),
-                      ),
+                      ],
                     ),
-                  ],
+                    alignment: Alignment.center,
+                    child: _buildSportyCtaContent(isLastPage, reduceMotion),
+                  ),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSportyCtaContent(bool isLastPage, bool reduceMotion) {
+    final label = switch (_currentPage) {
+      0 => 'GET STARTED',
+      1 => 'SET MY TARGET',
+      2 => 'PREVIEW MY PLAN',
+      3 => 'ALMOST READY',
+      _ => 'START RUNNING',
+    };
+
+    return SizedBox(
+      width: double.infinity,
+      child: ClipRect(
+        child: AnimatedSwitcher(
+          duration: reduceMotion
+              ? const Duration(milliseconds: 140)
+              : const Duration(milliseconds: 280),
+          reverseDuration: reduceMotion
+              ? const Duration(milliseconds: 140)
+              : const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOutExpo,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (currentChild, previousChildren) {
+            return Stack(
+              alignment: Alignment.center,
+              children: [...previousChildren, ?currentChild],
+            );
+          },
+          transitionBuilder: (child, animation) {
+            if (reduceMotion) {
+              return FadeTransition(opacity: animation, child: child);
+            }
+            final isIncoming = child.key == ValueKey(_currentPage);
+            final dir = _goingForward ? 1.0 : -1.0;
+            final beginOffset = isIncoming
+                ? Offset(0.22 * dir, 0)
+                : Offset(-0.22 * dir, 0);
+            final fade = isIncoming
+                ? CurvedAnimation(
+                    parent: animation,
+                    curve: const Interval(0.15, 1.0, curve: Curves.easeOut),
+                  )
+                : CurvedAnimation(
+                    parent: animation,
+                    curve: const Interval(0.35, 1.0, curve: Curves.easeIn),
+                  );
+            return FadeTransition(
+              opacity: fade,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: beginOffset,
+                  end: Offset.zero,
+                ).animate(animation),
+                child: ScaleTransition(
+                  scale: isIncoming
+                      ? Tween<double>(begin: 0.96, end: 1.0).animate(animation)
+                      : const AlwaysStoppedAnimation(1.0),
+                  child: child,
+                ),
+              ),
+            );
+          },
+          child: Row(
+            key: ValueKey(_currentPage),
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodyLargeBold(
+                    color: Colors.white,
+                  ).copyWith(letterSpacing: 1.0),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                isLastPage
+                    ? PhosphorIcons.navigationArrowFill
+                    : PhosphorIcons.arrowRightBold,
+                color: Colors.white,
+                size: 18,
               ),
             ],
           ),

@@ -31,7 +31,7 @@ class ProgressTab extends StatelessWidget {
       padding: EdgeInsets.only(
         left: 16,
         right: 16,
-        bottom: 180,
+        bottom: MediaQuery.paddingOf(context).bottom + 24,
         top: topInset - 70,
       ),
       child: Column(

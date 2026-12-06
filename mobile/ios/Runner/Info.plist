@@ -68,6 +68,10 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>UIFileSharingEnabled</key>
+		<true/>
+		<key>LSSupportsOpeningDocumentsInPlace</key>
+		<true/>
 		<key>NSSpeechRecognitionUsageDescription</key>
 		<string>We need speech recognition to log runs via voice.</string>
 		<key>NSMicrophoneUsageDescription</key>

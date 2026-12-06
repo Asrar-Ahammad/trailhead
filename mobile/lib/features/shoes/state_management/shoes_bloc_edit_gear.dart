@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../domain/shoes_repository_inventory.dart';
 import '../domain/shoes_use_case_manage_gear.dart';
 
 typedef CreateShoeEditBloc = ShoeEditBloc Function();
@@ -27,6 +28,12 @@ final class SetShoePhoto extends ShoeEdit {
   final String sourcePath;
 }
 
+final class SetShoeLimit extends ShoeEdit {
+  const SetShoeLimit(this.shoe, this.limitKm);
+  final ShoeGear shoe;
+  final double limitKm;
+}
+
 class ShoeEditBloc extends Bloc<ShoeEdit, ShoeEditState> {
   ShoeEditBloc(ShoeService service, void Function(String?) selectShoe)
     : super((busy: false, saved: false, error: null)) {
@@ -51,6 +58,8 @@ class ShoeEditBloc extends Bloc<ShoeEdit, ShoeEditState> {
             }
           case SetShoePhoto(:final id, :final sourcePath):
             await service.updatePhoto(id, sourcePath);
+          case SetShoeLimit(:final shoe, :final limitKm):
+            await service.updateLimit(shoe, limitKm);
         }
         emit((busy: false, saved: true, error: null));
       } on FormatException catch (error) {

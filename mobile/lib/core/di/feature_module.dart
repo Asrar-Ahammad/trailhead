@@ -298,7 +298,7 @@ class FeatureModule {
 
   static void _registerShoes(GetIt getIt) {
     getIt.registerLazySingleton<ShoesRepository>(
-      () => ShoesRepositoryImplementation(getIt()),
+      () => ShoesRepositoryImplementation(getIt(), getIt()),
     );
     getIt.registerLazySingleton<ShoeActivityRepository>(
       () => ShoeActivityRepository(getIt()),

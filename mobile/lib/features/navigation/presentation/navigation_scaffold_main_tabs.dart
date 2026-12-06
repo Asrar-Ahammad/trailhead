@@ -322,7 +322,7 @@ class _MainScaffoldState extends State<MainScaffold>
                                 busy: showYouImportFab && youState.importing,
                                 colors: retroColors,
                                 icon: showYouImportFab
-                                    ? PhosphorIcons.uploadFill
+                                    ? PhosphorIcons.downloadFill
                                     : PhosphorIcons.sparkleFill,
                                 tooltip: showYouImportFab
                                     ? 'Import GPX activity files'

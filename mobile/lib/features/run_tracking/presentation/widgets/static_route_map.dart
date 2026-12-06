@@ -22,7 +22,11 @@ class StaticRouteMap extends StatelessWidget {
     this.padding = const EdgeInsets.all(32.0),
     this.animationProgress,
     this.isMonochrome = false,
+    this.isSatellite = false,
     this.interactive = false,
+    this.routeColor,
+    this.borderRadius = 12.0,
+    this.brightnessOverride,
   });
 
   final List<LatLng> points;
@@ -33,18 +37,28 @@ class StaticRouteMap extends StatelessWidget {
   final EdgeInsets padding;
   final double? animationProgress;
   final bool isMonochrome;
+  final bool isSatellite;
   final bool interactive;
+  final Color? routeColor;
+  final double borderRadius;
+  final Brightness? brightnessOverride;
 
   // Single free OSM tile URL — no API key needed.
   static const String _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const String _satelliteTileUrl =
+      'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}';
 
-  /// Builds the tile layer with optional monochrome (grayscale) or dark mode filtering.
+  /// Builds the tile layer with optional satellite, monochrome, or dark mode filtering.
   Widget _buildTileLayer(Brightness brightness) {
     final tileLayer = TileLayer(
-      urlTemplate: _osmTileUrl,
+      urlTemplate: isSatellite ? _satelliteTileUrl : _osmTileUrl,
       tileProvider: NetworkTileProvider(),
       userAgentPackageName: 'com.trailhead.mobile',
     );
+
+    if (isSatellite) {
+      return tileLayer;
+    }
 
     if (isMonochrome) {
       if (brightness == Brightness.dark) {
@@ -137,7 +151,7 @@ class StaticRouteMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    final brightness = Theme.of(context).brightness;
+    final brightness = brightnessOverride ?? Theme.of(context).brightness;
 
     if (points.isEmpty) {
       return _EmptyMapPlaceholder(colors: colors);
@@ -158,7 +172,7 @@ class StaticRouteMap extends StatelessWidget {
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(borderRadius),
       child: FlutterMap(
         options: MapOptions(
           initialCameraFit: bounds != null
@@ -190,7 +204,7 @@ class StaticRouteMap extends StatelessWidget {
                 Polyline(
                   points: renderPoints,
                   strokeWidth: 3.5,
-                  color: colors.accent,
+                  color: routeColor ?? colors.accent,
                   strokeCap: StrokeCap.round,
                   strokeJoin: StrokeJoin.round,
                 ),
