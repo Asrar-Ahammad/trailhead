@@ -30,6 +30,9 @@ DateTime startOfIsoWeek(IsoWeek week) {
   );
 }
 
+/// 1-based week number within [date]'s month (1..5), starting from day 1.
+int monthWeekNumber(DateTime date) => ((date.day - 1) ~/ 7) + 1;
+
 class WeeklyTotals {
   WeeklyTotals(List<WeeklyActivity> activities)
     : distance = activities.fold(0.0, (sum, run) => sum + run.distance),

@@ -1,9 +1,17 @@
 import '../../features/run_tracking/data/run_tracking_repository_live_session.dart';
+import '../../features/run_tracking/data/run_tracking_repository_implementation_heading.dart';
 import '../../features/run_tracking/data/run_tracking_service_battery_settings.dart';
+import '../../features/run_tracking/data/run_tracking_service_heading.dart';
+import '../../features/run_tracking/domain/run_tracking_repository_heading.dart';
+import '../../features/run_tracking/state_management/run_tracking_bloc_heading.dart';
 import '../../features/run_tracking/state_management/run_tracking_bloc_permissions.dart';
 import '../../features/history/state_management/history_bloc_activity_actions.dart';
 import '../../features/history/state_management/history_bloc_route_points.dart';
+import '../../features/history/data/history_repository_implementation_share_image.dart';
 import '../../features/history/data/history_service_gpx_export.dart';
+import '../../features/history/data/history_service_share_image.dart';
+import '../../features/history/domain/history_repository_share_image.dart';
+import '../../features/history/state_management/history_bloc_share_activity.dart';
 import '../../features/stats/state_management/stats_bloc_edit_record.dart';
 import '../../features/stats/state_management/stats_bloc_weekly_reports.dart';
 import '../../features/you/data/you_repository_implementation_gpx_import.dart';
@@ -179,6 +187,13 @@ class FeatureModule {
         getIt<RunHistoryRepository>().deleteRun,
       ),
     );
+    getIt.registerLazySingleton<ShareActivityService>(ShareActivityService.new);
+    getIt.registerLazySingleton<ShareActivityRepository>(
+      () => ShareActivityRepositoryImpl(getIt<ShareActivityService>()),
+    );
+    getIt.registerFactory<ShareActivityBloc>(
+      () => ShareActivityBloc(getIt<ShareActivityRepository>()),
+    );
   }
 
   static void _registerStats(GetIt getIt) {
@@ -240,6 +255,13 @@ class FeatureModule {
     }, dispose: (cubit) => cubit.close());
     getIt.registerLazySingleton<RunBatterySettingsService>(
       RunBatterySettingsService.new,
+    );
+    getIt.registerLazySingleton<RunHeadingService>(RunHeadingService.new);
+    getIt.registerLazySingleton<RunHeadingRepository>(
+      () => RunHeadingRepositoryImpl(getIt<RunHeadingService>()),
+    );
+    getIt.registerFactory<HeadingBloc>(
+      () => HeadingBloc(getIt<RunHeadingRepository>()),
     );
     getIt.registerFactory<RunPermissionsBloc>(() {
       final tracker = getIt<RunTrackerCubit>();

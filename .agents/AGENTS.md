@@ -22,3 +22,4 @@ Use `.agents/knowledge_graph.md` as the current codebase map. Verify code before
 
 - Always follow `.agents/design.md` and `.agents/animations.md` for UI/UX design, motion, and interaction principles while sticking strictly to the app's existing `AppColors` and `AppTextStyles` theme.
 - Any toggle switch added to the application must play `AudioCubit.playToggleSwitch()` when toggled.
+

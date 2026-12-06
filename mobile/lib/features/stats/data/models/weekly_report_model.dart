@@ -1,3 +1,5 @@
+import '../../domain/stats_use_case_weekly_report.dart';
+
 class DailyStat {
   final int day;
   final double avgPace;
@@ -34,6 +36,9 @@ class WeeklyReportModel {
   final double avgCadenceSpm;
   final double avgStrideLengthM;
   final List<DailyStat> dailyStats;
+
+  /// 1-based week number within the report's starting month (1..5).
+  int get weekOfMonth => monthWeekNumber(startDate);
 
   WeeklyReportModel({
     required this.id,

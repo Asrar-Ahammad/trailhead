@@ -2,7 +2,7 @@
 
 An offline-first Flutter running, walking, and daily activity tracker built with Clean Architecture, BLoC/Cubit state management, and local Isar persistence.
 
-> **Current Version:** `1.1.0+2` (`mobile/pubspec.yaml`)
+> **Current Version:** `1.2.0+3` (`mobile/pubspec.yaml`)
 
 ## Features
 

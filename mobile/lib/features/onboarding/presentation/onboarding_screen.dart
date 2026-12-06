@@ -1,9 +1,9 @@
+import 'widgets/onboarding_widget_kinetic_headline.dart';
 import 'widgets/onboarding_widget_slide.dart';
 import 'widgets/onboarding_widget_tour_previews.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
@@ -140,11 +140,12 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                               'TRAILHEAD',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.spaceGrotesk(
+                              style: AppTextStyles.title(
+                                color: colors.textPrimary,
+                              ).copyWith(
                                 fontSize: 20,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 2.0,
-                                color: colors.textPrimary,
                               ),
                             ),
                           ),
@@ -172,56 +173,141 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                 ),
               ),
 
-              // Main PageView Slides
-              Expanded(
-                child: PageView(
-                  controller: _pageController,
-                  onPageChanged: _onPageChanged,
-                  children: [
-                    OnboardingSlide(
-                      colors: colors,
-                      badge: 'TRAILHEAD // ENGINE',
-                      title: 'PRECISION GPS & DYNAMICS',
-                      description:
-                          'Live satellite route rendering, high-accuracy pace splits, cadence sensing, and milestone audio cues engineered for runners.',
-                      preview: onboardingTrackingPreview(colors),
-                    ),
-                    OnboardingSlide(
-                      colors: colors,
-                      badge: 'GEAR LAB // ROTATION',
-                      title: 'TRACK SHOE WEAR',
-                      description:
-                          'Keep your rotation fresh. Log mileage on every pair, capture gear photos, and receive injury-prevention retirement alerts.',
-                      preview: onboardingShoePreview(colors),
-                    ),
-                    OnboardingSlide(
-                      colors: colors,
-                      badge: 'INTELLIGENCE // PREDICTOR',
-                      title: 'RACE PREDICTIONS',
-                      description:
-                          'AI-powered finish times for 5K, 10K, Half, and Full Marathons adapted dynamically from your pace and volume curves.',
-                      preview: onboardingPredictionsPreview(colors),
-                    ),
-                    OnboardingSlide(
-                      colors: colors,
-                      badge: 'LOCAL-FIRST // PRIVATE',
-                      title: 'READY TO HIT THE ROAD',
-                      description:
-                          '100% on-device local database. No mandatory accounts or tracking. Enable background location for seamless run logging.',
-                      preview: onboardingPermissionsPreview(
-                        colors,
-                        requesting: context.select(
-                          (OnboardingBloc bloc) =>
-                              bloc.state == OnboardingStatus.requesting,
-                        ),
-                        isGranted: context.select(
-                          (RunTrackerCubit tracker) =>
-                              tracker.state.permissionsGranted,
-                        ),
-                        onRequest: _requestPermissions,
+              // Continuous Kinetic Progress Bar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    height: 3,
+                    width: double.infinity,
+                    color: colors.surfaceRaised,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AnimatedFractionallySizedBox(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        widthFactor: (_currentPage + 1) / _totalPages,
+                        child: Container(color: colors.accent),
                       ),
                     ),
-                  ],
+                  ),
+                ),
+              ),
+
+              // Main PageView Slides
+              Expanded(
+                child: AnimatedBuilder(
+                  animation: _pageController,
+                  builder: (context, _) {
+                    final page = _pageController.hasClients &&
+                            _pageController.position.haveDimensions
+                        ? (_pageController.page ?? _currentPage.toDouble())
+                        : _currentPage.toDouble();
+                    double offsetFor(int index) =>
+                        (page - index).clamp(-1.0, 1.0);
+
+                    return PageView(
+                      controller: _pageController,
+                      onPageChanged: _onPageChanged,
+                      children: [
+                        OnboardingSlide(
+                          colors: colors,
+                          badge: 'YOUR RUNS // REIMAGINED',
+                          slideIndex: 0,
+                          totalSlides: _totalPages,
+                          isActive: _currentPage == 0,
+                          pageOffset: offsetFor(0),
+                          kineticLines: const [
+                            OnboardingKineticLine(text: 'OWN EVERY'),
+                            OnboardingKineticLine(
+                              text: 'KILOMETER',
+                              isAccent: true,
+                            ),
+                          ],
+                          description:
+                              'Know your exact pace, route, and cadence the moment your foot hits the pavement — with real-time audio cues built around you.',
+                          preview: onboardingTrackingPreview(
+                            colors,
+                            isActive: _currentPage == 0,
+                          ),
+                        ),
+                        OnboardingSlide(
+                          colors: colors,
+                          badge: 'YOUR GEAR // PROTECTED',
+                          slideIndex: 1,
+                          totalSlides: _totalPages,
+                          isActive: _currentPage == 1,
+                          pageOffset: offsetFor(1),
+                          kineticLines: const [
+                            OnboardingKineticLine(text: 'NEVER OVER-RUN'),
+                            OnboardingKineticLine(
+                              text: 'A PAIR AGAIN',
+                              isAccent: true,
+                            ),
+                          ],
+                          description:
+                              'Worn foam sneaks up on your knees. Track every shoe in your rotation and get a heads-up before cushioning fades.',
+                          preview: onboardingShoePreview(
+                            colors,
+                            isActive: _currentPage == 1,
+                          ),
+                        ),
+                        OnboardingSlide(
+                          colors: colors,
+                          badge: 'YOUR PACE // DECODED',
+                          slideIndex: 2,
+                          totalSlides: _totalPages,
+                          isActive: _currentPage == 2,
+                          pageOffset: offsetFor(2),
+                          kineticLines: const [
+                            OnboardingKineticLine(text: 'SEE YOUR NEXT'),
+                            OnboardingKineticLine(
+                              text: 'FINISH TIME',
+                              isAccent: true,
+                            ),
+                          ],
+                          description:
+                              'Every run teaches your pace curve. Get grounded 5K, 10K, and Half Marathon targets built from your own training.',
+                          preview: onboardingPredictionsPreview(
+                            colors,
+                            isActive: _currentPage == 2,
+                          ),
+                        ),
+                        OnboardingSlide(
+                          colors: colors,
+                          badge: 'YOUR DATA // YOUR DEVICE',
+                          slideIndex: 3,
+                          totalSlides: _totalPages,
+                          isActive: _currentPage == 3,
+                          pageOffset: offsetFor(3),
+                          kineticLines: const [
+                            OnboardingKineticLine(text: 'NEVER LOSE'),
+                            OnboardingKineticLine(
+                              text: 'A SINGLE RUN',
+                              isAccent: true,
+                            ),
+                          ],
+                          description:
+                              'No accounts, no cloud lock-in, no tracking. Grant location and motion access once so your runs record effortlessly.',
+                          preview: onboardingPermissionsPreview(
+                            colors,
+                            requesting: context.select(
+                              (OnboardingBloc bloc) =>
+                                  bloc.state == OnboardingStatus.requesting,
+                            ),
+                            isGranted: context.select(
+                              (RunTrackerCubit tracker) =>
+                                  tracker.state.permissionsGranted,
+                            ),
+                            onRequest: _requestPermissions,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
 
@@ -236,8 +322,13 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: List.generate(_totalPages, (index) {
                         final isActive = index == _currentPage;
+                        final reduceMotion =
+                            MediaQuery.disableAnimationsOf(context);
                         return AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 250),
+                          curve: Curves.easeOutCubic,
                           margin: const EdgeInsets.symmetric(horizontal: 4),
                           height: 6,
                           width: isActive ? 28 : 8,
@@ -278,13 +369,21 @@ class _OnboardingScreenState extends State<_OnboardingTour> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Flexible(
-                              child: Text(
-                                isLastPage ? 'START RUNNING' : 'CONTINUE',
-                                style: GoogleFonts.spaceGrotesk(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.0,
-                                  color: Colors.white,
+                              child: AnimatedSwitcher(
+                                duration: MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 180),
+                                child: Text(
+                                  switch (_currentPage) {
+                                    0 => 'NEXT: GEAR HEALTH',
+                                    1 => 'NEXT: RACE PACE',
+                                    2 => 'NEXT: QUICK SETUP',
+                                    _ => 'START RUNNING',
+                                  },
+                                  key: ValueKey(_currentPage),
+                                  style: AppTextStyles.bodyLargeBold(
+                                    color: Colors.white,
+                                  ).copyWith(letterSpacing: 1.0),
                                 ),
                               ),
                             ),

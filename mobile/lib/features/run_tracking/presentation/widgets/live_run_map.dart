@@ -5,6 +5,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_route_map.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import '../../../../shared/theme/app_colors.dart';
+import '../../domain/run_tracking_use_case_calculations.dart';
+import '../../state_management/run_tracking_bloc_heading.dart';
 import 'location_markers.dart';
 
 /// Live map widget rendered during an active run (foreground only).
@@ -123,11 +125,18 @@ class _LiveRunMapState extends State<LiveRunMap> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocListener<RunRouteMapCubit, RunRouteMapState>(
-    listenWhen: (before, after) => before.recenterVersion != after.recenterVersion,
-    listener: (context, _) => _recenter(),
-    child: Builder(builder: _buildMap),
-  );
+  Widget build(BuildContext context) {
+    final createHeadingBloc = context.read<CreateHeadingBloc>();
+    return BlocProvider(
+      create: (_) => createHeadingBloc()..add(const StartHeadingTracking()),
+      child: BlocListener<RunRouteMapCubit, RunRouteMapState>(
+        listenWhen: (before, after) =>
+            before.recenterVersion != after.recenterVersion,
+        listener: (context, _) => _recenter(),
+        child: Builder(builder: _buildMap),
+      ),
+    );
+  }
 
   void _recenter() {
     _followLocation = true;
@@ -177,7 +186,22 @@ class _LiveRunMapState extends State<LiveRunMap> {
         trackerState.permissionsChecked &&
         trackerState.permissionsGranted &&
         livePosition == null;
+    final headingState = context.watch<HeadingBloc>().state;
     final isLocated = livePosition != null;
+    final double fallbackHeading =
+        (trackerPos != null && trackerPos.heading.isFinite && trackerPos.heading >= 0)
+            ? trackerPos.heading
+            : (points.length >= 2
+                ? TrackingCalcs.calculateBearing(
+                    points[points.length - 2].latitude,
+                    points[points.length - 2].longitude,
+                    points.last.latitude,
+                    points.last.longitude,
+                  )
+                : 0.0);
+    final pointerRotation = headingState.hasHeading
+        ? headingState.pointerRotationDegrees
+        : fallbackHeading;
 
     return ClipRect(
       child: Stack(
@@ -187,8 +211,11 @@ class _LiveRunMapState extends State<LiveRunMap> {
             options: MapOptions(
               initialCenter: initialCenter,
               initialZoom: initialZoom,
-              onPositionChanged: (_, hasGesture) {
+              onPositionChanged: (camera, hasGesture) {
                 if (hasGesture) _followLocation = false;
+                context.read<HeadingBloc>().add(
+                  MapCameraBearingChanged(camera.rotation),
+                );
               },
               // Prevent zooming out to world-wrap level (which duplicates
               // markers) and zooming too far in past useful detail.
@@ -215,15 +242,20 @@ class _LiveRunMapState extends State<LiveRunMap> {
                   ],
                 ),
 
-              // Located marker — static dot, no animation
+              // Located marker — dot with tiny facing direction arrow
               if (isLocated)
                 MarkerLayer(
                   markers: [
                     Marker(
                       point: livePosition,
-                      width: 24,
-                      height: 24,
-                      child: LocatedMarker(color: colors.accent),
+                      width: 56,
+                      height: 56,
+                      child: LocatedMarker(
+                        color: colors.accent,
+                        headingDegrees: pointerRotation,
+                        accuracyDegrees: headingState.accuracyDegrees,
+                        isGpsHeading: headingState.isGpsHeading,
+                      ),
                     ),
                   ],
                 ),
