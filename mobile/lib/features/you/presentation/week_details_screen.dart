@@ -1,5 +1,5 @@
 import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
-import 'package:trailhead_mobile/shared/widgets/app_bar_backdrop.dart';
+import 'package:trailhead_mobile/shared/widgets/frosted_floating_top_bar.dart';
 import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -35,51 +35,51 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
     return Scaffold(
       backgroundColor: retroColors.background,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: Text(
-          'WEEK ${widget.report.weekNumber}, ${widget.report.year}',
-          style: AppTextStyles.title(color: retroColors.textPrimary),
-        ),
-        backgroundColor: retroColors.surface.withValues(alpha: 0.7),
-        elevation: 0,
-        flexibleSpace: const AppBarBackdrop(),
-        leading: IconButton(
-          icon: Icon(PhosphorIcons.arrowLeft, color: retroColors.textPrimary),
-          onPressed: () => AppNavigator.pop(context),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + kToolbarHeight + 16,
-          left: 16,
-          right: 16,
-          bottom: 16,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildTotalDistanceHeader(retroColors),
-            const SizedBox(height: 24),
-            Text(
-              'WEEKLY STATS',
-              style: AppTextStyles.labelCaps(color: retroColors.accent),
+      body: Stack(
+        children: [
+          SingleChildScrollView(
+            padding: EdgeInsets.only(
+              top: MediaQuery.of(context).padding.top + 68,
+              left: 16,
+              right: 16,
+              bottom: 16,
             ),
-            const SizedBox(height: 16),
-            _buildStatsGrid(retroColors),
-            const SizedBox(height: 32),
-            Text(
-              'DAILY AVERAGES',
-              style: AppTextStyles.labelCaps(color: retroColors.accent),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTotalDistanceHeader(retroColors),
+                const SizedBox(height: 24),
+                Text(
+                  'WEEKLY STATS',
+                  style: AppTextStyles.labelCaps(color: retroColors.accent),
+                ),
+                const SizedBox(height: 16),
+                _buildStatsGrid(retroColors),
+                const SizedBox(height: 32),
+                Text(
+                  'DAILY AVERAGES',
+                  style: AppTextStyles.labelCaps(color: retroColors.accent),
+                ),
+                const SizedBox(height: 16),
+                _buildPaceChart(retroColors),
+                const SizedBox(height: 24),
+                _buildCadenceChart(retroColors),
+                const SizedBox(height: 24),
+                _buildActivitiesCard(context, retroColors),
+                const SizedBox(height: 120),
+              ],
             ),
-            const SizedBox(height: 16),
-            _buildPaceChart(retroColors),
-            const SizedBox(height: 24),
-            _buildCadenceChart(retroColors),
-            const SizedBox(height: 24),
-            _buildActivitiesCard(context, retroColors),
-            const SizedBox(height: 120),
-          ],
-        ),
+          ),
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 8,
+            left: 16,
+            right: 16,
+            child: FrostedFloatingTopBar(
+              title:
+                  'WEEK ${widget.report.weekOfMonth}, ${widget.report.startDate.year}',
+            ),
+          ),
+        ],
       ),
     );
   }
