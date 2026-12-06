@@ -25,6 +25,7 @@ class ShareActivityCanvas extends StatefulWidget {
     required this.points,
     this.maxElevationM,
     required this.state,
+    this.mapTilesLoadedNotifier,
   });
 
   final GlobalKey previewKey;
@@ -32,6 +33,7 @@ class ShareActivityCanvas extends StatefulWidget {
   final List<LatLng> points;
   final double? maxElevationM;
   final ShareActivityState state;
+  final ValueNotifier<bool>? mapTilesLoadedNotifier;
 
   @override
   State<ShareActivityCanvas> createState() => _ShareActivityCanvasState();
@@ -117,6 +119,7 @@ class _ShareActivityCanvasState extends State<ShareActivityCanvas> {
                           routeColor: state.routeColor,
                           borderRadius: 0,
                           padding: const EdgeInsets.fromLTRB(36, 36, 36, 120),
+                          tilesLoadedNotifier: widget.mapTilesLoadedNotifier,
                         ),
                       )
                     else

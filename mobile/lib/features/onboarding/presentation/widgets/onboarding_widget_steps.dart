@@ -784,7 +784,7 @@ class OnboardingPermissionsStep extends StatelessWidget {
               colors,
               PhosphorIcons.shieldCheckFill,
               'Private by Design',
-              'Zero tracking or cloud uploads — ever',
+              'Runs stay on your device unless you enable AI coaching',
             ),
             const SizedBox(height: 18),
             PressableScale(

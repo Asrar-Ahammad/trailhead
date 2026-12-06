@@ -1,6 +1,8 @@
 package com.trailhead.trailhead_mobile
 
+import android.Manifest
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -9,6 +11,7 @@ import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -122,27 +125,51 @@ class MainActivity : FlutterActivity() {
                 resolver.delete(uri, null, null)
                 throw e
             }
-            // Write a shareable copy in app cache so Share.shareXFiles works seamlessly
-            val cacheFile = File(applicationContext.cacheDir, fileName)
+            // Write a shareable copy in a unique cache directory so pending SHARE actions
+            // are never overwritten by another export with the same fileName
+            val shareDir = File(applicationContext.cacheDir, "share_${System.nanoTime()}").apply {
+                mkdirs()
+            }
+            val cacheFile = File(shareDir, fileName)
             cacheFile.writeBytes(bytes)
             return cacheFile.absolutePath
         }
 
-        @Suppress("DEPRECATION")
-        val downloadsRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val targetDir = File(downloadsRoot, subDir)
-        if (!targetDir.exists()) {
-            targetDir.mkdirs()
+        val hasLegacyStoragePermission =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                ContextCompat.checkSelfPermission(
+                    applicationContext,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasLegacyStoragePermission) {
+            try {
+                @Suppress("DEPRECATION")
+                val downloadsRoot = Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS,
+                )
+                val targetDir = File(downloadsRoot, subDir).apply { mkdirs() }
+                val outFile = File(targetDir, fileName)
+                outFile.writeBytes(bytes)
+                MediaScannerConnection.scanFile(
+                    applicationContext,
+                    arrayOf(outFile.absolutePath),
+                    arrayOf(mimeType),
+                    null,
+                )
+                return outFile.absolutePath
+            } catch (_: SecurityException) {
+                // Fall back to app-specific external Downloads directory below.
+            }
         }
-        val outFile = File(targetDir, fileName)
-        outFile.writeBytes(bytes)
-        MediaScannerConnection.scanFile(
-            applicationContext,
-            arrayOf(outFile.absolutePath),
-            arrayOf(mimeType),
-            null,
-        )
-        return outFile.absolutePath
+
+        val fallbackRoot =
+            applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: applicationContext.cacheDir
+        val fallbackDir = File(fallbackRoot, subDir).apply { mkdirs() }
+        val fallbackFile = File(fallbackDir, fileName)
+        fallbackFile.writeBytes(bytes)
+        return fallbackFile.absolutePath
     }
 
     private fun stopSteps() {

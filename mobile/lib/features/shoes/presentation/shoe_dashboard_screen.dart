@@ -68,6 +68,9 @@ class _ShoeDashboardContent extends StatelessWidget {
     final colors = Theme.of(context).extension<AppColors>()!;
     final unit = RunFormatUtils.getUnitString(useMiles);
     final initialDisplay = useMiles ? shoe.limitKm * 0.621371 : shoe.limitKm;
+    final initialValue = initialDisplay % 1 == 0
+        ? initialDisplay.toStringAsFixed(0)
+        : double.parse(initialDisplay.toStringAsFixed(2)).toString();
 
     final savedValue = await showDialog<double>(
       context: context,
@@ -75,7 +78,7 @@ class _ShoeDashboardContent extends StatelessWidget {
         colors: colors,
         unit: unit,
         useMiles: useMiles,
-        initialValue: initialDisplay.round().toString(),
+        initialValue: initialValue,
       ),
     );
 
@@ -447,7 +450,12 @@ class _ShoeLimitDialogState extends State<_ShoeLimitDialog> {
         ),
         TextButton(
           onPressed: () {
-            final parsed = double.tryParse(_controller.text.trim());
+            final text = _controller.text.trim();
+            if (text == widget.initialValue) {
+              Navigator.of(context).pop();
+              return;
+            }
+            final parsed = double.tryParse(text);
             if (parsed == null || !parsed.isFinite || parsed <= 0) return;
             final limitKm = widget.useMiles ? parsed / 0.621371 : parsed;
             Navigator.of(context).pop(limitKm);

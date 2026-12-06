@@ -29,17 +29,40 @@ class _WeekDailyChartsState extends State<WeekDailyCharts> {
 
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+  List<DailyStat> _aggregateByDay(List<DailyStat> stats) {
+    final byDay = <int, List<DailyStat>>{};
+    for (final stat in stats) {
+      byDay.putIfAbsent(stat.day, () => []).add(stat);
+    }
+    return List<DailyStat>.generate(7, (i) {
+      final dayNum = i + 1;
+      final entries = byDay[dayNum] ?? const [];
+      final paces = entries.where((e) => e.avgPace > 0).map((e) => e.avgPace);
+      final cadences = entries
+          .where((e) => e.avgCadence > 0)
+          .map((e) => e.avgCadence);
+      return DailyStat(
+        day: dayNum,
+        avgPace: paces.isEmpty
+            ? 0
+            : paces.reduce((a, b) => a + b) / paces.length,
+        avgCadence: cadences.isEmpty
+            ? 0
+            : cadences.reduce((a, b) => a + b) / cadences.length,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sorted = List<DailyStat>.from(widget.dailyStats)
-      ..sort((a, b) => a.day.compareTo(b.day));
+    final aggregated = _aggregateByDay(widget.dailyStats);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildPaceChart(sorted),
+        _buildPaceChart(aggregated),
         const SizedBox(height: 16),
-        _buildCadenceChart(sorted),
+        _buildCadenceChart(aggregated),
       ],
     );
   }

@@ -20,7 +20,11 @@ class OnboardingScreen extends StatelessWidget {
   Widget build(BuildContext context) => MultiBlocProvider(
     providers: [
       BlocProvider(create: (_) => context.read<CreateOnboardingBloc>()()),
-      BlocProvider(create: (_) => context.read<CreateOnboardingSetupCubit>()()),
+      BlocProvider(
+        create: (_) =>
+            context.read<CreateOnboardingSetupCubit>()()
+              ..loadExistingPreferences(),
+      ),
     ],
     child: const _OnboardingFlow(),
   );
@@ -76,14 +80,17 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
     }
   }
 
-  Future<void> _finishOnboarding() async {
+  Future<void> _finishOnboarding({bool isSkip = false}) async {
     context.read<AudioCubit>().playRunStart();
     context.read<HapticsCubit>().mediumImpact();
     final onboardingBloc = context.read<OnboardingBloc>();
-    try {
-      await context.read<OnboardingSetupCubit>().persistPreferences();
-    } catch (_) {
-      // Proceed even if preference persistence hits a transient issue.
+    final setupCubit = context.read<OnboardingSetupCubit>();
+    if (!isSkip || setupCubit.hasChanges) {
+      try {
+        await setupCubit.persistPreferences();
+      } catch (_) {
+        // Proceed even if preference persistence hits a transient issue.
+      }
     }
     if (mounted) {
       onboardingBloc.add(OnboardingAction.finish);
@@ -193,7 +200,9 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
                             ? Duration.zero
                             : const Duration(milliseconds: 180),
                         child: TextButton(
-                          onPressed: isLastPage ? null : _finishOnboarding,
+                          onPressed: isLastPage
+                              ? null
+                              : () => _finishOnboarding(isSkip: true),
                           style: TextButton.styleFrom(
                             foregroundColor: colors.textSecondary,
                             padding: const EdgeInsets.symmetric(

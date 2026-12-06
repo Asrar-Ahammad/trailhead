@@ -7,8 +7,7 @@ const MethodChannel _downloadsChannel = MethodChannel('trailhead/downloads');
 
 Future<Directory> resolveDownloadsDirectory() async {
   if (Platform.isIOS) {
-    // With UIFileSharingEnabled + LSSupportsOpeningDocumentsInPlace in Info.plist,
-    // Documents/ is exposed directly in the iOS Files app under "On My iPhone > Trailhead".
+    // Store exported files in app Documents; users can export/save via the share sheet.
     return getApplicationDocumentsDirectory();
   }
   if (!Platform.isAndroid) {

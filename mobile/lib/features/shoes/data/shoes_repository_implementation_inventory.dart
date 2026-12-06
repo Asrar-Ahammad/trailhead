@@ -19,13 +19,20 @@ class ShoesRepositoryImplementation implements ShoesRepository {
     StreamSubscription<void>? runSub;
     StreamSubscription<void>? limitSub;
 
+    var generation = 0;
+
     Future<void> emitCurrent() async {
       if (controller.isClosed) return;
+      final currentGeneration = ++generation;
       try {
         final shoes = await _loadAllWithTotals();
-        if (!controller.isClosed) controller.add(shoes);
+        if (!controller.isClosed && currentGeneration == generation) {
+          controller.add(shoes);
+        }
       } catch (error, stackTrace) {
-        if (!controller.isClosed) controller.addError(error, stackTrace);
+        if (!controller.isClosed && currentGeneration == generation) {
+          controller.addError(error, stackTrace);
+        }
       }
     }
 

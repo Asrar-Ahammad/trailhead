@@ -38,7 +38,6 @@ class ShoeEditBloc extends Bloc<ShoeEdit, ShoeEditState> {
   ShoeEditBloc(ShoeService service, void Function(String?) selectShoe)
     : super((busy: false, saved: false, error: null)) {
     on<ShoeEdit>((event, emit) async {
-      if (state.busy) return;
       emit((busy: true, saved: false, error: null));
       try {
         switch (event) {
@@ -73,6 +72,6 @@ class ShoeEditBloc extends Bloc<ShoeEdit, ShoeEditState> {
               : 'Could not update gear. Please try again.',
         ));
       }
-    });
+    }, transformer: (events, mapper) => events.asyncExpand(mapper));
   }
 }

@@ -77,6 +77,8 @@ class SharedModule {
           ProfileSetting.audioCues,
           enabled,
         ),
+        loadGoals: getIt<GoalsCubit>().repository.load,
+        loadAudioCues: () => getIt<ProfileSettingsRepository>().read().audioCues,
       ),
     );
   }
