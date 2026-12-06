@@ -1,8 +1,29 @@
+import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val signingPropertiesFile = rootProject.file("key.properties")
+val signingProperties = Properties().apply {
+    if (signingPropertiesFile.isFile) {
+        signingPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseKeystore = signingProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+val missingSigningProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .filter { signingProperties.getProperty(it).isNullOrBlank() }
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
 }
 
 android {
@@ -16,10 +37,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.trailhead.trailhead_mobile"
@@ -31,13 +48,43 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseSigning = signingConfigs.create("release") {
+        storeType = "JKS"
+        storeFile = releaseKeystore
+        storePassword = signingProperties.getProperty("storePassword")
+        keyAlias = signingProperties.getProperty("keyAlias")
+        keyPassword = signingProperties.getProperty("keyPassword")
+    }
+
     buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+        getByName("release") {
+            signingConfig = releaseSigning
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
+}
+
+val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    doLast {
+        if (missingSigningProperties.isNotEmpty()) {
+            throw GradleException(
+                "Configure release signing in android/key.properties. " +
+                    "Missing: ${missingSigningProperties.joinToString()}. " +
+                    "See android/key.properties.example.",
+            )
+        }
+        if (releaseKeystore?.isFile != true) {
+            throw GradleException("The keystore configured in android/key.properties was not found.")
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyReleaseSigning)
 }
 
 flutter {
