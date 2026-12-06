@@ -174,10 +174,27 @@ class StaticRouteMap extends StatelessWidget {
           )
         : points.first;
 
-    List<LatLng> renderPoints = points;
-    if (animationProgress != null) {
-      final pointsToShow = (points.length * animationProgress!).ceil().clamp(1, points.length);
-      renderPoints = points.sublist(0, pointsToShow);
+    final smoothedAll = smoothRoutePolyline(points);
+    List<LatLng> animatedPolylinePoints = smoothedAll;
+    if (animationProgress != null &&
+        animationProgress! < 1.0 &&
+        smoothedAll.length >= 2) {
+      final p = animationProgress!.clamp(0.0, 1.0);
+      final exact = (smoothedAll.length - 1) * p;
+      final whole = exact.floor();
+      final frac = exact - whole;
+      animatedPolylinePoints = smoothedAll.sublist(0, whole + 1);
+      if (whole + 1 < smoothedAll.length && frac > 0) {
+        final a = smoothedAll[whole];
+        final b = smoothedAll[whole + 1];
+        animatedPolylinePoints = [
+          ...animatedPolylinePoints,
+          LatLng(
+            a.latitude + (b.latitude - a.latitude) * frac,
+            a.longitude + (b.longitude - a.longitude) * frac,
+          ),
+        ];
+      }
     }
 
     return ClipRRect(
@@ -207,11 +224,11 @@ class StaticRouteMap extends StatelessWidget {
 
 
           // Full route polyline
-          if (renderPoints.length >= 2)
+          if (animatedPolylinePoints.length >= 2)
             PolylineLayer(
               polylines: [
                 Polyline(
-                  points: smoothRoutePolyline(renderPoints),
+                  points: animatedPolylinePoints,
                   strokeWidth: 3.5,
                   color: routeColor ?? colors.accent,
                   strokeCap: StrokeCap.round,
@@ -221,10 +238,12 @@ class StaticRouteMap extends StatelessWidget {
             ),
 
           // Strava-style kilometer / milestone markers along route polyline
-          if (showMarkers && showKilometerMarkers)
+          if (showMarkers &&
+              showKilometerMarkers &&
+              (animationProgress == null || animationProgress! >= 1.0))
             MarkerLayer(
               markers: [
-                ..._calculateMilestones(renderPoints).map(
+                ..._calculateMilestones(points).map(
                   (m) => Marker(
                     point: m.point,
                     width: 22,
@@ -267,7 +286,7 @@ class StaticRouteMap extends StatelessWidget {
             MarkerLayer(
               markers: [
                 Marker(
-                  point: renderPoints.first,
+                  point: points.first,
                   width: 22,
                   height: 22,
                   child: Container(
@@ -301,12 +320,36 @@ class StaticRouteMap extends StatelessWidget {
               ],
             ),
 
-          // End marker (Checkerboard finish pattern)
-          if (showMarkers && renderPoints.length > 1 && (animationProgress == null || animationProgress! >= 1.0))
+          // Active drawing tip dot while route animation is in progress
+          if (showMarkers &&
+              animationProgress != null &&
+              animationProgress! < 1.0 &&
+              animatedPolylinePoints.isNotEmpty)
             MarkerLayer(
               markers: [
                 Marker(
-                  point: renderPoints.last,
+                  point: animatedPolylinePoints.last,
+                  width: 14,
+                  height: 14,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: routeColor ?? colors.accent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.surface, width: 2.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+          // End marker (Checkerboard finish pattern)
+          if (showMarkers &&
+              points.length > 1 &&
+              (animationProgress == null || animationProgress! >= 1.0))
+            MarkerLayer(
+              markers: [
+                Marker(
+                  point: points.last,
                   width: 24,
                   height: 24,
                   child: Container(

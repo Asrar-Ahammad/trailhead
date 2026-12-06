@@ -24,7 +24,8 @@ class LiveRunMap extends StatefulWidget {
   State<LiveRunMap> createState() => _LiveRunMapState();
 }
 
-class _LiveRunMapState extends State<LiveRunMap> {
+class _LiveRunMapState extends State<LiveRunMap>
+    with SingleTickerProviderStateMixin {
   final MapController _mapController = MapController();
 
   static const LatLng _defaultCenter = LatLng(20.0, 0.0);
@@ -42,42 +43,84 @@ class _LiveRunMapState extends State<LiveRunMap> {
   /// always dismissed even when GPS is completely unavailable.
   bool _locationTimedOut = false;
 
+  late final AnimationController _tipController;
+  LatLng? _tipFrom;
+  LatLng? _tipTo;
+  DateTime? _lastFixAt;
+
   int _cachedPointCount = -1;
   LatLng? _cachedLastPoint;
-  LatLng? _cachedLivePoint;
-  List<LatLng> _cachedSmoothPoints = const [];
+  List<LatLng> _cachedPrefixSmooth = const [];
+  List<LatLng> _cachedFullSmooth = const [];
 
-  List<LatLng> _smoothedRoute(
-    List<LatLng> points,
-    LatLng? livePosition,
-    bool isLocated,
-  ) {
+  LatLng? get _currentTip {
+    final to = _tipTo;
+    if (to == null) return null;
+    final from = _tipFrom;
+    if (from == null || _tipController.value >= 1.0) return to;
+    final t = _tipController.value;
+    return LatLng(
+      from.latitude + (to.latitude - from.latitude) * t,
+      from.longitude + (to.longitude - from.longitude) * t,
+    );
+  }
+
+  void _updateCachedRoute(List<LatLng> points) {
     final last = points.isEmpty ? null : points.last;
-    final tail = isLocated ? livePosition : null;
-    if (_cachedPointCount == points.length &&
-        _cachedLastPoint == last &&
-        _cachedLivePoint == tail) {
-      return _cachedSmoothPoints;
-    }
-
-    final raw = <LatLng>[
-      ...points,
-      if (tail != null &&
-          (last == null ||
-              (tail.latitude - last.latitude).abs() > 1e-6 ||
-              (tail.longitude - last.longitude).abs() > 1e-6))
-        tail,
-    ];
+    if (_cachedPointCount == points.length && _cachedLastPoint == last) return;
     _cachedPointCount = points.length;
     _cachedLastPoint = last;
-    _cachedLivePoint = tail;
-    _cachedSmoothPoints = smoothRoutePolyline(raw);
-    return _cachedSmoothPoints;
+    _cachedFullSmooth = smoothRoutePolyline(points);
+    _cachedPrefixSmooth = points.length >= 2
+        ? smoothRoutePolyline(points.sublist(0, points.length - 1))
+        : const [];
+  }
+
+  void _animateToPosition(LatLng? livePosition, {required bool reduceMotion}) {
+    if (livePosition == null || livePosition == _tipTo) return;
+    final now = DateTime.now();
+    final elapsedMs = _lastFixAt == null
+        ? 1000
+        : now.difference(_lastFixAt!).inMilliseconds.clamp(450, 1600);
+    _lastFixAt = now;
+
+    final current = _currentTip;
+    _tipFrom = (reduceMotion || current == null) ? livePosition : current;
+    _tipTo = livePosition;
+
+    if (reduceMotion || _tipFrom == _tipTo) {
+      _tipController.value = 1.0;
+      if (_followLocation) _centerIfNewPosition(livePosition);
+      return;
+    }
+
+    _tipController.duration = Duration(milliseconds: elapsedMs);
+    _tipController.forward(from: 0.0);
+  }
+
+  List<LatLng> _animatedRoutePoints() {
+    if (_tipController.value >= 1.0) {
+      return _cachedFullSmooth;
+    }
+    final tip = _currentTip;
+    if (tip == null) return _cachedFullSmooth;
+    return [..._cachedPrefixSmooth, tip];
+  }
+
+  void _onTipTick() {
+    if (!mounted || !_followLocation) return;
+    final tip = _currentTip;
+    if (tip == null) return;
+    _centerIfNewPosition(tip);
   }
 
   @override
   void initState() {
     super.initState();
+    _tipController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..addListener(_onTipTick);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Fetch a fresh GPS fix immediately on screen open.
@@ -123,6 +166,8 @@ class _LiveRunMapState extends State<LiveRunMap> {
 
   @override
   void dispose() {
+    _tipController.removeListener(_onTipTick);
+    _tipController.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -163,10 +208,30 @@ class _LiveRunMapState extends State<LiveRunMap> {
     final createHeadingBloc = context.read<CreateHeadingBloc>();
     return BlocProvider(
       create: (_) => createHeadingBloc()..add(const StartHeadingTracking()),
-      child: BlocListener<RunRouteMapCubit, RunRouteMapState>(
-        listenWhen: (before, after) =>
-            before.recenterVersion != after.recenterVersion,
-        listener: (context, _) => _recenter(),
+      child: MultiBlocListener(
+        listeners: [
+          BlocListener<RunRouteMapCubit, RunRouteMapState>(
+            listenWhen: (before, after) =>
+                before.recenterVersion != after.recenterVersion,
+            listener: (context, _) => _recenter(),
+          ),
+          BlocListener<RunRouteMapCubit, RunRouteMapState>(
+            listenWhen: (before, after) =>
+                before.points.length != after.points.length ||
+                (after.points.isNotEmpty &&
+                    (before.points.isEmpty ||
+                        before.points.last != after.points.last)),
+            listener: (context, routeState) {
+              _updateCachedRoute(routeState.points);
+              if (routeState.points.isNotEmpty) {
+                _animateToPosition(
+                  routeState.points.last,
+                  reduceMotion: MediaQuery.disableAnimationsOf(context),
+                );
+              }
+            },
+          ),
+        ],
         child: Builder(builder: _buildMap),
       ),
     );
@@ -205,7 +270,14 @@ class _LiveRunMapState extends State<LiveRunMap> {
             ? LatLng(trackerPos.latitude, trackerPos.longitude)
             : widget.initialLocation);
 
-    if (_followLocation && livePosition != _lastCenteredAt) {
+    _updateCachedRoute(points);
+    if (_tipTo == null && livePosition != null) {
+      _tipFrom = livePosition;
+      _tipTo = livePosition;
+      _tipController.value = 1.0;
+    }
+
+    if (_followLocation && livePosition != null && _lastCenteredAt == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _centerIfNewPosition(livePosition);
       });
@@ -264,37 +336,46 @@ class _LiveRunMapState extends State<LiveRunMap> {
             children: [
               _buildTileLayer(brightness),
 
-              // Route polyline
-              if (points.length >= 2)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: _smoothedRoute(points, livePosition, isLocated),
-                      strokeWidth: 3.5,
-                      color: colors.accent,
-                      strokeCap: StrokeCap.round,
-                      strokeJoin: StrokeJoin.round,
-                    ),
-                  ],
-                ),
-
-              // Located marker — dot with tiny facing direction arrow
-              if (isLocated)
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: livePosition,
-                      width: 56,
-                      height: 56,
-                      child: LocatedMarker(
-                        color: colors.accent,
-                        headingDegrees: pointerRotation,
-                        accuracyDegrees: headingState.accuracyDegrees,
-                        isGpsHeading: headingState.isGpsHeading,
-                      ),
-                    ),
-                  ],
-                ),
+              // Route polyline & live position marker (60fps tip + camera glide)
+              AnimatedBuilder(
+                animation: _tipController,
+                builder: (context, _) {
+                  final routePoints = _animatedRoutePoints();
+                  final markerPoint = _currentTip ?? livePosition;
+                  return Stack(
+                    children: [
+                      if (points.length >= 2 && routePoints.length >= 2)
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points: routePoints,
+                              strokeWidth: 3.5,
+                              color: colors.accent,
+                              strokeCap: StrokeCap.round,
+                              strokeJoin: StrokeJoin.round,
+                            ),
+                          ],
+                        ),
+                      if (isLocated && markerPoint != null)
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: markerPoint,
+                              width: 56,
+                              height: 56,
+                              child: LocatedMarker(
+                                color: colors.accent,
+                                headingDegrees: pointerRotation,
+                                accuracyDegrees: headingState.accuracyDegrees,
+                                isGpsHeading: headingState.isGpsHeading,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
 
