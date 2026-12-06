@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -39,6 +40,34 @@ class ShareActivityScreen extends StatefulWidget {
 class _ShareActivityScreenState extends State<ShareActivityScreen> {
   final GlobalKey _previewKey = GlobalKey();
   final ImagePicker _picker = ImagePicker();
+  final ValueNotifier<bool> _mapTilesLoaded = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _mapTilesLoaded.dispose();
+    super.dispose();
+  }
+
+  Future<void> _waitForMapTiles() async {
+    if (_mapTilesLoaded.value) return;
+    final completer = Completer<void>();
+    late final VoidCallback listener;
+    listener = () {
+      if (_mapTilesLoaded.value && !completer.isCompleted) {
+        completer.complete();
+      }
+    };
+    _mapTilesLoaded.addListener(listener);
+    final timer = Timer(const Duration(seconds: 3), () {
+      if (!completer.isCompleted) completer.complete();
+    });
+    try {
+      await completer.future;
+    } finally {
+      timer.cancel();
+      _mapTilesLoaded.removeListener(listener);
+    }
+  }
 
   Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
     try {
@@ -68,7 +97,13 @@ class _ShareActivityScreenState extends State<ShareActivityScreen> {
   ) async {
     if (state.isExporting) return;
     context.read<AudioCubit>().playActivityTap();
-    await Future<void>.delayed(const Duration(milliseconds: 40));
+    if (state.backgroundPhoto == null &&
+        state.useMapBackground &&
+        widget.points.isNotEmpty) {
+      await _waitForMapTiles();
+      if (!context.mounted) return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
     if (!context.mounted) return;
 
     final boundary =
@@ -180,24 +215,24 @@ class _ShareActivityScreenState extends State<ShareActivityScreen> {
                 ),
               ],
             ),
-            body: Stack(
+            body: Column(
               children: [
-                Positioned.fill(
-                  bottom: MediaQuery.of(context).padding.bottom + 204,
-                  child: ShareActivityCanvas(
-                    previewKey: _previewKey,
-                    run: widget.run,
-                    points: widget.points,
-                    maxElevationM: widget.maxElevationM,
-                    state: state,
+                Expanded(
+                  child: RepaintBoundary(
+                    child: ShareActivityCanvas(
+                      previewKey: _previewKey,
+                      run: widget.run,
+                      points: widget.points,
+                      maxElevationM: widget.maxElevationM,
+                      state: state,
+                      mapTilesLoadedNotifier: _mapTilesLoaded,
+                    ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: ShareActivityToolbar(
-                    state: state,
-                    onPickPhoto: (source) => _pickPhoto(context, source),
-                  ),
+                ShareActivityToolbar(
+                  state: state,
+                  hasRoutePoints: widget.points.length >= 2,
+                  onPickPhoto: (source) => _pickPhoto(context, source),
                 ),
               ],
             ),

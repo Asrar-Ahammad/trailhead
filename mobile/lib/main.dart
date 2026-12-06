@@ -18,6 +18,7 @@ import 'features/shoes/state_management/shoes_bloc_activity.dart';
 import 'features/home/state_management/home_bloc_dashboard.dart';
 import 'features/weather/state_management/weather_bloc_pacing.dart';
 import 'features/onboarding/state_management/onboarding_bloc_setup.dart';
+import 'features/onboarding/state_management/onboarding_cubit_setup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:isar/isar.dart';
@@ -184,6 +185,9 @@ void main() async {
           ),
           RepositoryProvider<CreateOnboardingBloc>.value(
             value: () => getIt<OnboardingBloc>(),
+          ),
+          RepositoryProvider<CreateOnboardingSetupCubit>.value(
+            value: () => getIt<OnboardingSetupCubit>(),
           ),
           RepositoryProvider<CreatePredictionsBloc>.value(
             value: () => getIt<PredictionsBloc>(),

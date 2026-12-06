@@ -20,6 +20,16 @@ enum ShareCardBackground {
   final String label;
 }
 
+enum ShareMapTheme {
+  dark('Dark'),
+  light('Light'),
+  satellite('Satellite');
+
+  const ShareMapTheme(this.label);
+
+  final String label;
+}
+
 /// Palette presets for [ShareActivityScreen].
 abstract final class ShareCanvasPresets {
   static const List<({Color color, String label})> routePalette = [

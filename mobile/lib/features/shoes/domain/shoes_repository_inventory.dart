@@ -6,6 +6,7 @@ class ShoeGear {
     this.brand,
     this.imageUrl,
     this.distanceM = 0,
+    this.limitKm = 600.0,
     this.isActive = true,
     this.createdAt,
   });
@@ -16,6 +17,7 @@ class ShoeGear {
   final String? brand;
   final String? imageUrl;
   final double distanceM;
+  final double limitKm;
   final bool isActive;
   final DateTime? createdAt;
 
@@ -25,6 +27,7 @@ class ShoeGear {
     bool replaceBrand = false,
     String? imageUrl,
     double? distanceM,
+    double? limitKm,
     bool? isActive,
   }) => ShoeGear(
     id: id,
@@ -33,6 +36,7 @@ class ShoeGear {
     brand: replaceBrand ? brand : this.brand,
     imageUrl: imageUrl ?? this.imageUrl,
     distanceM: distanceM ?? this.distanceM,
+    limitKm: limitKm ?? this.limitKm,
     isActive: isActive ?? this.isActive,
     createdAt: createdAt,
   );
@@ -43,6 +47,7 @@ abstract interface class ShoesRepository {
   Future<List<ShoeGear>> getActiveShoes();
   Future<ShoeGear> add(ShoeGear shoe);
   Future<ShoeGear?> update(int id, ShoeGear Function(ShoeGear) change);
+  Future<void> updateLimit(ShoeGear shoe, double limitKm);
   Future<void> delete(int id);
 }
 

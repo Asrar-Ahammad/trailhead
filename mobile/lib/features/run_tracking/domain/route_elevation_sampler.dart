@@ -1,6 +1,6 @@
-/// Samples altitude at the first fix and every 200 metres of recorded travel.
+/// Samples altitude at the first fix and every 5 metres of recorded travel.
 class RouteElevationSampler {
-  static const intervalMeters = 200.0;
+  static const intervalMeters = 5.0;
   double? _lastDistance;
   double? _lastAltitude;
   double gain = 0;

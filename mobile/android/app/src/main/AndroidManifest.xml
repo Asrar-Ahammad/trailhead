@@ -23,6 +23,11 @@
     <!-- Permission for health foreground service (step counter) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
 
+    <!-- Legacy public Downloads export on Android 9 (API 28) and below -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
     <application
         android:label="Trailhead"
         android:name="${applicationName}"

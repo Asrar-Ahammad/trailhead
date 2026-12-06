@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_route_map.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import '../../../../shared/theme/app_colors.dart';
+import '../../domain/route_polyline_smoother.dart';
 import '../../domain/run_tracking_use_case_calculations.dart';
 import '../../state_management/run_tracking_bloc_heading.dart';
 import 'location_markers.dart';
@@ -23,7 +24,8 @@ class LiveRunMap extends StatefulWidget {
   State<LiveRunMap> createState() => _LiveRunMapState();
 }
 
-class _LiveRunMapState extends State<LiveRunMap> {
+class _LiveRunMapState extends State<LiveRunMap>
+    with SingleTickerProviderStateMixin {
   final MapController _mapController = MapController();
 
   static const LatLng _defaultCenter = LatLng(20.0, 0.0);
@@ -41,9 +43,190 @@ class _LiveRunMapState extends State<LiveRunMap> {
   /// always dismissed even when GPS is completely unavailable.
   bool _locationTimedOut = false;
 
+  late final AnimationController _tipController;
+  LatLng? _tipFrom;
+  LatLng? _tipTo;
+  DateTime? _lastFixAt;
+
+  int _cachedPointCount = -1;
+  LatLng? _cachedLastPoint;
+  final List<LatLng> _cleanRawPoints = [];
+  final List<LatLng> _settledSmooth = [];
+  int _settledSpanCount = 0; // number of committed spans (0.._settledSpanCount)
+  List<LatLng> _cachedPrefixSmooth = const [];
+  List<LatLng> _cachedFullSmooth = const [];
+
+  LatLng? get _currentTip {
+    final to = _tipTo;
+    if (to == null) return null;
+    final from = _tipFrom;
+    if (from == null || _tipController.value >= 1.0) return to;
+    final t = _tipController.value;
+    return LatLng(
+      from.latitude + (to.latitude - from.latitude) * t,
+      from.longitude + (to.longitude - from.longitude) * t,
+    );
+  }
+
+  void _updateCachedRoute(List<LatLng> points) {
+    final last = points.isEmpty ? null : points.last;
+    if (_cachedPointCount == points.length && _cachedLastPoint == last) return;
+
+    final isIncrementalAppend =
+        _cachedPointCount >= 0 && points.length > _cachedPointCount;
+    if (!isIncrementalAppend) {
+      _cleanRawPoints.clear();
+      _settledSmooth.clear();
+      _settledSpanCount = 0;
+    }
+
+    final startIdx = isIncrementalAppend ? _cachedPointCount : 0;
+    for (var i = startIdx; i < points.length; i++) {
+      final curr = points[i];
+      if (_cleanRawPoints.isEmpty) {
+        _cleanRawPoints.add(curr);
+      } else {
+        final prev = _cleanRawPoints.last;
+        final dLat = curr.latitude - prev.latitude;
+        final dLng = curr.longitude - prev.longitude;
+        if (dLat * dLat + dLng * dLng > 1e-12) {
+          _cleanRawPoints.add(curr);
+        }
+      }
+    }
+
+    _cachedPointCount = points.length;
+    _cachedLastPoint = last;
+
+    final n = _cleanRawPoints.length;
+    if (n < 3) {
+      _cachedFullSmooth = List<LatLng>.unmodifiable(_cleanRawPoints);
+      _cachedPrefixSmooth = n >= 2
+          ? List<LatLng>.unmodifiable(_cleanRawPoints.sublist(0, n - 1))
+          : const [];
+      return;
+    }
+
+    if (_settledSmooth.isEmpty) {
+      _settledSmooth.add(_cleanRawPoints.first);
+    }
+
+    // Commit spans whose 4-point neighborhood (p0, p1, p2, p3) is finalized
+    // and won't change even for the prefix (which excludes _cleanRawPoints.last).
+    final targetSettledSpans = (n - 3).clamp(0, n - 1);
+    while (_settledSpanCount < targetSettledSpans) {
+      final i = _settledSpanCount;
+      final p0 = i == 0
+          ? LatLng(
+              2 * _cleanRawPoints[0].latitude - _cleanRawPoints[1].latitude,
+              2 * _cleanRawPoints[0].longitude - _cleanRawPoints[1].longitude,
+            )
+          : _cleanRawPoints[i - 1];
+      final p1 = _cleanRawPoints[i];
+      final p2 = _cleanRawPoints[i + 1];
+      final p3 = _cleanRawPoints[i + 2];
+      _settledSmooth.addAll(smoothRouteSpan(p0, p1, p2, p3, segments: 4));
+      _settledSpanCount++;
+    }
+
+    // Build only the final 1-2 tail spans for prefix and full route in O(1).
+    _cachedPrefixSmooth = _buildTailSmooth(endCount: n - 1);
+    _cachedFullSmooth = _buildTailSmooth(endCount: n);
+  }
+
+  List<LatLng> _buildTailSmooth({required int endCount}) {
+    if (endCount < 2) return const [];
+    final out = <LatLng>[..._settledSmooth];
+    for (var i = _settledSpanCount; i < endCount - 1; i++) {
+      final p0 = i == 0
+          ? LatLng(
+              2 * _cleanRawPoints[0].latitude - _cleanRawPoints[1].latitude,
+              2 * _cleanRawPoints[0].longitude - _cleanRawPoints[1].longitude,
+            )
+          : _cleanRawPoints[i - 1];
+      final p1 = _cleanRawPoints[i];
+      final p2 = _cleanRawPoints[i + 1];
+      final p3 = i + 2 < endCount
+          ? _cleanRawPoints[i + 2]
+          : LatLng(
+              2 * p2.latitude - p1.latitude,
+              2 * p2.longitude - p1.longitude,
+            );
+      out.addAll(smoothRouteSpan(p0, p1, p2, p3, segments: 4));
+    }
+    return out;
+  }
+
+  void _animateToPosition(LatLng? livePosition, {required bool reduceMotion}) {
+    if (livePosition == null || livePosition == _tipTo) return;
+    final now = DateTime.now();
+    final elapsedMs = _lastFixAt == null
+        ? 1000
+        : now.difference(_lastFixAt!).inMilliseconds.clamp(450, 1600);
+    _lastFixAt = now;
+
+    final current = _currentTip;
+    _tipFrom = (reduceMotion || current == null) ? livePosition : current;
+    _tipTo = livePosition;
+
+    if (reduceMotion || _tipFrom == _tipTo) {
+      _tipController.value = 1.0;
+      if (_followLocation) _centerIfNewPosition(livePosition);
+      return;
+    }
+
+    _tipController.duration = Duration(milliseconds: elapsedMs);
+    _tipController.forward(from: 0.0);
+  }
+
+  List<Polyline> _buildAnimatedPolylines(Color color) {
+    final tip = _currentTip;
+    if (_tipController.value >= 1.0 || tip == null) {
+      if (_cachedFullSmooth.length < 2) return const [];
+      return [
+        Polyline(
+          points: _cachedFullSmooth,
+          strokeWidth: 3.5,
+          color: color,
+          strokeCap: StrokeCap.round,
+          strokeJoin: StrokeJoin.round,
+        ),
+      ];
+    }
+    return [
+      if (_cachedPrefixSmooth.length >= 2)
+        Polyline(
+          points: _cachedPrefixSmooth,
+          strokeWidth: 3.5,
+          color: color,
+          strokeCap: StrokeCap.round,
+          strokeJoin: StrokeJoin.round,
+        ),
+      if (_cachedPrefixSmooth.isNotEmpty)
+        Polyline(
+          points: [_cachedPrefixSmooth.last, tip],
+          strokeWidth: 3.5,
+          color: color,
+          strokeCap: StrokeCap.round,
+          strokeJoin: StrokeJoin.round,
+        ),
+    ];
+  }
+
+  void _onTipTick() {
+    if (!mounted || !_followLocation) return;
+    final tip = _currentTip;
+    if (tip == null) return;
+    _centerIfNewPosition(tip);
+  }
+
   @override
   void initState() {
     super.initState();
+    _tipController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..addListener(_onTipTick);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Fetch a fresh GPS fix immediately on screen open.
@@ -89,6 +272,8 @@ class _LiveRunMapState extends State<LiveRunMap> {
 
   @override
   void dispose() {
+    _tipController.removeListener(_onTipTick);
+    _tipController.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -129,10 +314,30 @@ class _LiveRunMapState extends State<LiveRunMap> {
     final createHeadingBloc = context.read<CreateHeadingBloc>();
     return BlocProvider(
       create: (_) => createHeadingBloc()..add(const StartHeadingTracking()),
-      child: BlocListener<RunRouteMapCubit, RunRouteMapState>(
-        listenWhen: (before, after) =>
-            before.recenterVersion != after.recenterVersion,
-        listener: (context, _) => _recenter(),
+      child: MultiBlocListener(
+        listeners: [
+          BlocListener<RunRouteMapCubit, RunRouteMapState>(
+            listenWhen: (before, after) =>
+                before.recenterVersion != after.recenterVersion,
+            listener: (context, _) => _recenter(),
+          ),
+          BlocListener<RunRouteMapCubit, RunRouteMapState>(
+            listenWhen: (before, after) =>
+                before.points.length != after.points.length ||
+                (after.points.isNotEmpty &&
+                    (before.points.isEmpty ||
+                        before.points.last != after.points.last)),
+            listener: (context, routeState) {
+              _updateCachedRoute(routeState.points);
+              if (routeState.points.isNotEmpty) {
+                _animateToPosition(
+                  routeState.points.last,
+                  reduceMotion: MediaQuery.disableAnimationsOf(context),
+                );
+              }
+            },
+          ),
+        ],
         child: Builder(builder: _buildMap),
       ),
     );
@@ -171,7 +376,14 @@ class _LiveRunMapState extends State<LiveRunMap> {
             ? LatLng(trackerPos.latitude, trackerPos.longitude)
             : widget.initialLocation);
 
-    if (_followLocation && livePosition != _lastCenteredAt) {
+    _updateCachedRoute(points);
+    if (_tipTo == null && livePosition != null) {
+      _tipFrom = livePosition;
+      _tipTo = livePosition;
+      _tipController.value = 1.0;
+    }
+
+    if (_followLocation && livePosition != null && _lastCenteredAt == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _centerIfNewPosition(livePosition);
       });
@@ -230,35 +442,36 @@ class _LiveRunMapState extends State<LiveRunMap> {
             children: [
               _buildTileLayer(brightness),
 
-              // Route polyline
-              if (points.length >= 2)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: points,
-                      strokeWidth: 3.5,
-                      color: colors.accent,
-                    ),
-                  ],
-                ),
-
-              // Located marker — dot with tiny facing direction arrow
-              if (isLocated)
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: livePosition,
-                      width: 56,
-                      height: 56,
-                      child: LocatedMarker(
-                        color: colors.accent,
-                        headingDegrees: pointerRotation,
-                        accuracyDegrees: headingState.accuracyDegrees,
-                        isGpsHeading: headingState.isGpsHeading,
-                      ),
-                    ),
-                  ],
-                ),
+              // Route polyline & live position marker (60fps tip + camera glide)
+              AnimatedBuilder(
+                animation: _tipController,
+                builder: (context, _) {
+                  final polylines = _buildAnimatedPolylines(colors.accent);
+                  final markerPoint = _currentTip ?? livePosition;
+                  return Stack(
+                    children: [
+                      if (points.length >= 2 && polylines.isNotEmpty)
+                        PolylineLayer(polylines: polylines),
+                      if (isLocated && markerPoint != null)
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: markerPoint,
+                              width: 56,
+                              height: 56,
+                              child: LocatedMarker(
+                                color: colors.accent,
+                                headingDegrees: pointerRotation,
+                                accuracyDegrees: headingState.accuracyDegrees,
+                                isGpsHeading: headingState.isGpsHeading,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
 

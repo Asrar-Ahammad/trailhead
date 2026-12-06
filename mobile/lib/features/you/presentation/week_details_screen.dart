@@ -1,82 +1,99 @@
-import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
-import 'package:trailhead_mobile/shared/widgets/frosted_floating_top_bar.dart';
-import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import 'package:trailhead_mobile/shared/theme/app_colors.dart';
-import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/features/run_tracking/application/run_format_utils.dart';
 import 'package:trailhead_mobile/features/stats/data/models/weekly_report_model.dart';
 import 'package:trailhead_mobile/features/you/presentation/weekly_activities_screen.dart';
+import 'package:trailhead_mobile/features/you/presentation/widgets/you_widget_week_charts.dart';
+import 'package:trailhead_mobile/features/you/presentation/widgets/you_widget_week_hero.dart';
+import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
-
+import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cubit.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
+import 'package:trailhead_mobile/shared/theme/app_colors.dart';
+import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
+import 'package:trailhead_mobile/shared/widgets/adaptive_columns.dart';
+import 'package:trailhead_mobile/shared/widgets/frosted_floating_top_bar.dart';
+import 'package:trailhead_mobile/shared/widgets/pressable_scale.dart';
 
-class WeekDetailsScreen extends StatefulWidget {
-  final WeeklyReportModel report;
-
+class WeekDetailsScreen extends StatelessWidget {
   const WeekDetailsScreen({super.key, required this.report});
 
-  @override
-  State<WeekDetailsScreen> createState() => _WeekDetailsScreenState();
-}
-
-class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
-  int? _touchedPaceSpotIndex;
-  int? _touchedCadenceSpotIndex;
+  final WeeklyReportModel report;
 
   @override
   Widget build(BuildContext context) {
-    final retroColors = Theme.of(context).extension<AppColors>()!;
+    final colors = Theme.of(context).extension<AppColors>()!;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final topPad = MediaQuery.paddingOf(context).top;
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
-      backgroundColor: retroColors.background,
+      backgroundColor: colors.background,
       extendBodyBehindAppBar: true,
       body: Stack(
         children: [
           SingleChildScrollView(
-            padding: EdgeInsets.only(
-              top: MediaQuery.of(context).padding.top + 68,
-              left: 16,
-              right: 16,
-              bottom: 16,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              topPad + 72,
+              16,
+              bottomPad + 32,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildTotalDistanceHeader(retroColors),
-                const SizedBox(height: 24),
-                Text(
-                  'WEEKLY STATS',
-                  style: AppTextStyles.labelCaps(color: retroColors.accent),
-                ),
+                WeekHeroCard(report: report, colors: colors),
                 const SizedBox(height: 16),
-                _buildStatsGrid(retroColors),
-                const SizedBox(height: 32),
-                Text(
-                  'DAILY AVERAGES',
-                  style: AppTextStyles.labelCaps(color: retroColors.accent),
+                _StaggeredBlock(
+                  delayMs: 60,
+                  reduceMotion: reduceMotion,
+                  child: _buildActivitiesCard(context, colors),
                 ),
-                const SizedBox(height: 16),
-                _buildPaceChart(retroColors),
                 const SizedBox(height: 24),
-                _buildCadenceChart(retroColors),
-                const SizedBox(height: 24),
-                _buildActivitiesCard(context, retroColors),
-                const SizedBox(height: 120),
+                _StaggeredBlock(
+                  delayMs: 110,
+                  reduceMotion: reduceMotion,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'WEEKLY STATS',
+                        style: AppTextStyles.labelCaps(color: colors.accent),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildStatsGrid(context, colors),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                _StaggeredBlock(
+                  delayMs: 160,
+                  reduceMotion: reduceMotion,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'DAILY AVERAGES',
+                        style: AppTextStyles.labelCaps(color: colors.accent),
+                      ),
+                      const SizedBox(height: 12),
+                      WeekDailyCharts(
+                        dailyStats: report.dailyStats,
+                        colors: colors,
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
           Positioned(
-            top: MediaQuery.of(context).padding.top + 8,
+            top: topPad + 8,
             left: 16,
             right: 16,
             child: FrostedFloatingTopBar(
-              title:
-                  'WEEK ${widget.report.weekOfMonth}, ${widget.report.startDate.year}',
+              title: 'WEEK ${report.weekOfMonth}, ${report.startDate.year}',
             ),
           ),
         ],
@@ -84,87 +101,84 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
     );
   }
 
-  Widget _buildTotalDistanceHeader(AppColors retroColors) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: retroColors.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+  Widget _buildActivitiesCard(BuildContext context, AppColors colors) {
+    final total = report.runCount + report.walkCount;
+    return PressableScale(
+      onTap: () {
+        context.read<AudioCubit>().playActivitiesCardTap();
+        context.read<HapticsCubit>().lightImpact();
+        AppNavigator.push(
+          context,
+          AppNavigator.materialPageRoute(
+            builder: (_) => WeeklyActivitiesScreen(report: report),
           ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            'TOTAL DISTANCE',
-            style: AppTextStyles.label(color: retroColors.textSecondary),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: colors.border.withValues(alpha: 0.6),
+            width: 1,
           ),
-          const SizedBox(height: 8),
-          Text(
-            RunFormatUtils.formatDistance(
-                  widget.report.totalDistanceM,
-                  context.watch<DistanceUnitCubit>().state,
-                ) +
-                ' ${RunFormatUtils.getUnitString(context.watch<DistanceUnitCubit>().state)}',
-            style: AppTextStyles.displayHero(
-              color: retroColors.textPrimary,
-            ).copyWith(fontSize: 48),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              _buildPill(
-                retroColors,
-                PhosphorIcons.personSimpleRun,
-                '${widget.report.runCount} Runs',
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: colors.accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(14),
               ),
-              _buildPill(
-                retroColors,
-                PhosphorIcons.personSimpleWalk,
-                '${widget.report.walkCount} Walks',
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPill(AppColors retroColors, IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: retroColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(100),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: retroColors.accent, size: 16),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              text,
-              style: AppTextStyles.bodyMediumBold(
-                color: retroColors.textPrimary,
+              child: Icon(
+                PhosphorIcons.listBulletsFill,
+                color: colors.accent,
+                size: 22,
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Activities',
+                    style: AppTextStyles.bodyLargeBold(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'View $total ${total == 1 ? 'workout' : 'workouts'} in this period',
+                    style: AppTextStyles.bodyMedium(
+                      color: colors.textSecondary,
+                    ).copyWith(fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: colors.surfaceRaised,
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.border.withValues(alpha: 0.5)),
+              ),
+              child: Icon(
+                PhosphorIcons.caretRight,
+                color: colors.textSecondary,
+                size: 14,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildStatsGrid(AppColors colors) {
-    final report = widget.report;
+  Widget _buildStatsGrid(BuildContext context, AppColors colors) {
     final useMiles = context.watch<DistanceUnitCubit>().state;
     final unit = RunFormatUtils.getUnitString(useMiles);
     final workoutTime = RunFormatUtils.formatDuration(report.totalDurationS);
@@ -173,553 +187,128 @@ class _WeekDetailsScreenState extends State<WeekDetailsScreen> {
       report.totalDurationS,
       useMiles,
     );
+
+    final items = [
+      (
+        icon: PhosphorIcons.fire,
+        title: 'CALORIES',
+        value: '${report.totalCalories.round()} kcal',
+      ),
+      (
+        icon: PhosphorIcons.sneaker,
+        title: 'STEPS',
+        value: '${report.totalSteps}',
+      ),
+      (
+        icon: PhosphorIcons.timer,
+        title: 'DURATION',
+        value: workoutTime,
+      ),
+      (
+        icon: PhosphorIcons.lightning,
+        title: 'AVG PACE',
+        value: '$avgPace /$unit',
+      ),
+      (
+        icon: PhosphorIcons.chartLine,
+        title: 'AVG CADENCE',
+        value: '${report.avgCadenceSpm.round()} spm',
+      ),
+      (
+        icon: PhosphorIcons.ruler,
+        title: 'AVG STRIDE',
+        value: '${report.avgStrideLengthM.toStringAsFixed(2)} m',
+      ),
+    ];
+
     return AdaptiveColumns(
       maxColumns: 2,
       minColumnWidth: 126,
-      spacing: 16,
+      spacing: 12,
       children: [
-        _buildStatCard(
-          colors,
-          PhosphorIcons.fire,
-          'Calories',
-          '${report.totalCalories.round()} kcal',
-        ),
-        _buildStatCard(
-          colors,
-          PhosphorIcons.sneaker,
-          'Steps',
-          '${report.totalSteps}',
-        ),
-        _buildStatCard(colors, PhosphorIcons.timer, 'Duration', workoutTime),
-        _buildStatCard(
-          colors,
-          PhosphorIcons.lightning,
-          'Avg Pace',
-          '$avgPace/$unit',
-        ),
-        _buildStatCard(
-          colors,
-          PhosphorIcons.chartLine,
-          'Avg Cadence',
-          '${report.avgCadenceSpm.round()} spm',
-        ),
-        _buildStatCard(
-          colors,
-          PhosphorIcons.ruler,
-          'Avg Stride',
-          '${report.avgStrideLengthM.toStringAsFixed(2)} m',
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatCard(
-    AppColors retroColors,
-    IconData icon,
-    String title,
-    String value,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: retroColors.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: retroColors.accent, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  title,
-                  style: AppTextStyles.label(color: retroColors.textSecondary),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: AppTextStyles.headline(color: retroColors.textPrimary),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActivitiesCard(BuildContext context, AppColors retroColors) {
-    return Container(
-      decoration: BoxDecoration(
-        color: retroColors.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () {
-            context.read<AudioCubit>().playActivitiesCardTap();
-            context.read<HapticsCubit>().lightImpact();
-            AppNavigator.push(
-              context,
-              AppNavigator.materialPageRoute(
-                builder: (_) => WeeklyActivitiesScreen(report: widget.report),
-              ),
-            );
-          },
-          child: Padding(
+        for (final item in items)
+          Container(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: colors.border.withValues(alpha: 0.6),
+                width: 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  PhosphorIcons.listBulletsFill,
-                  color: retroColors.accent,
-                  size: 32,
+                Row(
+                  children: [
+                    Icon(item.icon, color: colors.accent, size: 15),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.labelCaps(
+                          color: colors.textSecondary,
+                        ).copyWith(fontSize: 10),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Activities',
-                        style: AppTextStyles.bodyLargeBold(
-                          color: retroColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'View workouts for this week',
-                        style: AppTextStyles.bodyMedium(
-                          color: retroColors.textSecondary,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 10),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    item.value,
+                    style: AppTextStyles.headline(
+                      color: colors.textPrimary,
+                    ).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-                Icon(
-                  PhosphorIcons.caretRight,
-                  color: retroColors.textSecondary,
                 ),
               ],
             ),
           ),
-        ),
-      ),
+      ],
     );
   }
+}
 
-  Widget _buildPaceChart(AppColors retroColors) {
-    // We want to show a bar chart of avg pace per day. Pace is in seconds/km.
-    // Lower pace is better (faster). So maybe we flip the Y axis or just show it as is.
+class _StaggeredBlock extends StatelessWidget {
+  const _StaggeredBlock({
+    required this.delayMs,
+    required this.reduceMotion,
+    required this.child,
+  });
 
-    // Sort dailyStats to be Mon (0) to Sun (6)
-    final sortedStats = List.from(widget.report.dailyStats)
-      ..sort((a, b) => (a as DailyStat).day.compareTo((b as DailyStat).day));
+  final int delayMs;
+  final bool reduceMotion;
+  final Widget child;
 
-    double maxY = 0;
-    for (DailyStat stat in sortedStats) {
-      final paceMin = stat.avgPace / 60;
-      if (paceMin > maxY) maxY = paceMin;
-    }
-
-    if (maxY == 0) maxY = 10;
-
-    return _buildChartContainer(
-      retroColors,
-      title: 'Pace (min/km)',
-      icon: PhosphorIcons.lightning,
-      child: LineChart(
-        LineChartData(
-          minX: -0.25,
-          maxX: 6.25,
-          minY: 0,
-          maxY: maxY * 1.2,
-          lineTouchData: LineTouchData(
-            touchCallback:
-                (FlTouchEvent event, LineTouchResponse? touchResponse) {
-                  if (touchResponse != null &&
-                      touchResponse.lineBarSpots != null &&
-                      touchResponse.lineBarSpots!.isNotEmpty) {
-                    final index = touchResponse.lineBarSpots![0].spotIndex;
-                    if (_touchedPaceSpotIndex != index) {
-                      _touchedPaceSpotIndex = index;
-                      context.read<HapticsCubit>().lightImpact();
-                    }
-                  } else if (event is FlPanEndEvent ||
-                      event is FlPanCancelEvent ||
-                      (event is FlPointerHoverEvent &&
-                          touchResponse?.lineBarSpots == null)) {
-                    _touchedPaceSpotIndex = null;
-                  }
-                },
-            getTouchedSpotIndicator:
-                (LineChartBarData barData, List<int> spotIndexes) {
-                  return spotIndexes.map((index) {
-                    return TouchedSpotIndicatorData(
-                      FlLine(color: Colors.blue, strokeWidth: 2),
-                      FlDotData(
-                        show: true,
-                        getDotPainter: (spot, percent, barData, index) =>
-                            FlDotCirclePainter(
-                              radius: 4,
-                              color: Colors.blue,
-                              strokeWidth: 0,
-                            ),
-                      ),
-                    );
-                  }).toList();
-                },
-            touchTooltipData: LineTouchTooltipData(
-              showOnTopOfTheChartBoxArea: true,
-              fitInsideHorizontally: true,
-              tooltipMargin: 8,
-              getTooltipColor: (touchedSpot) => Colors.blue,
-              getTooltipItems: (touchedSpots) {
-                return touchedSpots.map((spot) {
-                  final mins = spot.y.floor();
-                  final secs = ((spot.y - mins) * 60).round();
-                  return LineTooltipItem(
-                    '${mins}:${secs.toString().padLeft(2, '0')} /km',
-                    const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  );
-                }).toList();
-              },
-            ),
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion) return child;
+    final totalMs = 260 + delayMs;
+    final start = delayMs / totalMs;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: totalMs),
+      builder: (context, value, _) {
+        final t = CurvedAnimation(
+          parent: AlwaysStoppedAnimation(value),
+          curve: Interval(start, 1.0, curve: Curves.easeOutCubic),
+        ).value;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, (1.0 - t) * 14),
+            child: child,
           ),
-          titlesData: FlTitlesData(
-            show: true,
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                interval: 1,
-                reservedSize: 28,
-                minIncluded: false,
-                maxIncluded: false,
-                getTitlesWidget: (value, meta) {
-                  if (value % 1 != 0) return const SizedBox.shrink();
-                  const days = [
-                    'Mon',
-                    'Tue',
-                    'Wed',
-                    'Thu',
-                    'Fri',
-                    'Sat',
-                    'Sun',
-                  ];
-                  if (value.toInt() < 0 || value.toInt() >= 7)
-                    return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8.0),
-                    child: Text(
-                      days[value.toInt()],
-                      style: AppTextStyles.label(
-                        color: retroColors.textSecondary,
-                      ).copyWith(fontSize: 10),
-                    ),
-                  );
-                },
-              ),
-            ),
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 48,
-                maxIncluded: false,
-                getTitlesWidget: (value, meta) {
-                  if (value == 0) return const SizedBox.shrink();
-                  final mins = value.floor();
-                  final secs = ((value - mins) * 60).round();
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: Text(
-                      '${mins}:${secs.toString().padLeft(2, '0')}',
-                      style: AppTextStyles.label(
-                        color: retroColors.textSecondary,
-                      ).copyWith(fontSize: 10),
-                      textAlign: TextAlign.right,
-                    ),
-                  );
-                },
-              ),
-            ),
-            topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-          ),
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            getDrawingHorizontalLine: (value) => FlLine(
-              color: retroColors.border,
-              strokeWidth: 1,
-              dashArray: [4, 4],
-            ),
-          ),
-          borderData: FlBorderData(show: false),
-          lineBarsData: [
-            LineChartBarData(
-              spots: List.generate(7, (index) {
-                final stat =
-                    sortedStats.firstWhere(
-                          (s) => (s as DailyStat).day == index,
-                          orElse: () =>
-                              DailyStat(day: index, avgPace: 0, avgCadence: 0),
-                        )
-                        as DailyStat;
-                return FlSpot(index.toDouble(), stat.avgPace / 60);
-              }).where((spot) => spot.y > 0).toList(),
-              isCurved: true,
-              color: Colors.blue,
-              barWidth: 3,
-              isStrokeCapRound: true,
-              dotData: const FlDotData(show: true),
-              belowBarData: BarAreaData(
-                show: true,
-                color: Colors.blue.withValues(alpha: 0.2),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCadenceChart(AppColors retroColors) {
-    final sortedStats = List.from(widget.report.dailyStats)
-      ..sort((a, b) => (a as DailyStat).day.compareTo((b as DailyStat).day));
-
-    double maxY = 0;
-    for (DailyStat stat in sortedStats) {
-      if (stat.avgCadence > maxY) maxY = stat.avgCadence;
-    }
-
-    if (maxY == 0) maxY = 180;
-
-    return _buildChartContainer(
-      retroColors,
-      title: 'Cadence (spm)',
-      icon: PhosphorIcons.chartLine,
-      child: LineChart(
-        LineChartData(
-          minX: -0.25,
-          maxX: 6.25,
-          minY: 0,
-          maxY: maxY * 1.2,
-          lineTouchData: LineTouchData(
-            touchCallback:
-                (FlTouchEvent event, LineTouchResponse? touchResponse) {
-                  if (touchResponse != null &&
-                      touchResponse.lineBarSpots != null &&
-                      touchResponse.lineBarSpots!.isNotEmpty) {
-                    final index = touchResponse.lineBarSpots![0].spotIndex;
-                    if (_touchedCadenceSpotIndex != index) {
-                      _touchedCadenceSpotIndex = index;
-                      context.read<HapticsCubit>().lightImpact();
-                    }
-                  } else if (event is FlPanEndEvent ||
-                      event is FlPanCancelEvent ||
-                      (event is FlPointerHoverEvent &&
-                          touchResponse?.lineBarSpots == null)) {
-                    _touchedCadenceSpotIndex = null;
-                  }
-                },
-            getTouchedSpotIndicator:
-                (LineChartBarData barData, List<int> spotIndexes) {
-                  return spotIndexes.map((index) {
-                    return TouchedSpotIndicatorData(
-                      FlLine(color: Colors.pink, strokeWidth: 2),
-                      FlDotData(
-                        show: true,
-                        getDotPainter: (spot, percent, barData, index) =>
-                            FlDotCirclePainter(
-                              radius: 4,
-                              color: Colors.pink,
-                              strokeWidth: 0,
-                            ),
-                      ),
-                    );
-                  }).toList();
-                },
-            touchTooltipData: LineTouchTooltipData(
-              showOnTopOfTheChartBoxArea: true,
-              fitInsideHorizontally: true,
-              tooltipMargin: 8,
-              getTooltipColor: (touchedSpot) => Colors.pink,
-              getTooltipItems: (touchedSpots) {
-                return touchedSpots.map((spot) {
-                  return LineTooltipItem(
-                    '${spot.y.round()} spm',
-                    const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  );
-                }).toList();
-              },
-            ),
-          ),
-          titlesData: FlTitlesData(
-            show: true,
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                interval: 1,
-                reservedSize: 28,
-                minIncluded: false,
-                maxIncluded: false,
-                getTitlesWidget: (value, meta) {
-                  if (value % 1 != 0) return const SizedBox.shrink();
-                  const days = [
-                    'Mon',
-                    'Tue',
-                    'Wed',
-                    'Thu',
-                    'Fri',
-                    'Sat',
-                    'Sun',
-                  ];
-                  if (value.toInt() < 0 || value.toInt() >= 7)
-                    return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8.0),
-                    child: Text(
-                      days[value.toInt()],
-                      style: AppTextStyles.label(
-                        color: retroColors.textSecondary,
-                      ).copyWith(fontSize: 10),
-                    ),
-                  );
-                },
-              ),
-            ),
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 48,
-                maxIncluded: false,
-                getTitlesWidget: (value, meta) {
-                  if (value == 0) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: Text(
-                      value.toInt().toString(),
-                      style: AppTextStyles.label(
-                        color: retroColors.textSecondary,
-                      ).copyWith(fontSize: 10),
-                      textAlign: TextAlign.right,
-                    ),
-                  );
-                },
-              ),
-            ),
-            topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-          ),
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            getDrawingHorizontalLine: (value) => FlLine(
-              color: retroColors.border,
-              strokeWidth: 1,
-              dashArray: [4, 4],
-            ),
-          ),
-          borderData: FlBorderData(show: false),
-          lineBarsData: [
-            LineChartBarData(
-              spots: List.generate(7, (index) {
-                final stat =
-                    sortedStats.firstWhere(
-                          (s) => (s as DailyStat).day == index,
-                          orElse: () =>
-                              DailyStat(day: index, avgPace: 0, avgCadence: 0),
-                        )
-                        as DailyStat;
-                return FlSpot(index.toDouble(), stat.avgCadence);
-              }).where((spot) => spot.y > 0).toList(),
-              isCurved: true,
-              color: Colors.pink,
-              barWidth: 3,
-              isStrokeCapRound: true,
-              dotData: const FlDotData(show: true),
-              belowBarData: BarAreaData(
-                show: true,
-                color: Colors.pink.withValues(alpha: 0.2),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildChartContainer(
-    AppColors retroColors, {
-    required String title,
-    required IconData icon,
-    required Widget child,
-  }) {
-    return Container(
-      height: 250,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: retroColors.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: retroColors.textSecondary, size: 16),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  title,
-                  style: AppTextStyles.label(color: retroColors.textSecondary),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Expanded(child: child),
-        ],
-      ),
+        );
+      },
     );
   }
 }

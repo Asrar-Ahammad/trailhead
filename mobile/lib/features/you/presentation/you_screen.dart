@@ -345,7 +345,7 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
       child: ListView.builder(
         padding: EdgeInsets.only(
           top: topInset + 2,
-          bottom: 200,
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
         ),
         itemCount: listItems.length,
         itemBuilder: (context, index) {

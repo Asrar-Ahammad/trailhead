@@ -22,6 +22,7 @@ import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 
 import '../domain/profile_repository_settings.dart';
 import '../state_management/profile_bloc_settings.dart';
+import 'widgets/profile_widget_dob_picker.dart';
 import 'widgets/profile_widget_settings_primitives.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -191,40 +192,9 @@ class _SettingsScreenState extends State<_SettingsContent> {
 
   Future<void> _updateDob() async {
     context.read<HapticsCubit>().lightImpact();
-    final colors = Theme.of(context).extension<AppColors>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final storedDate = _settings.birthDate;
-    final now = DateTime.now();
-    final initialDate =
-        storedDate != null &&
-            !storedDate.isBefore(DateTime(1900)) &&
-            !storedDate.isAfter(now)
-        ? storedDate
-        : DateTime(1990);
-    final picked = await showDatePicker(
+    final picked = await showDialog<DateTime>(
       context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
-      builder: (context, child) {
-        final scheme = isDark
-            ? ColorScheme.dark(
-                primary: colors.accent,
-                onPrimary: colors.background,
-                surface: colors.surface,
-                onSurface: colors.textPrimary,
-              )
-            : ColorScheme.light(
-                primary: colors.accent,
-                onPrimary: colors.background,
-                surface: colors.surface,
-                onSurface: colors.textPrimary,
-              );
-        return Theme(
-          data: Theme.of(context).copyWith(colorScheme: scheme),
-          child: child!,
-        );
-      },
+      builder: (_) => ProfileDobPickerDialog(initialDate: _settings.birthDate),
     );
 
     if (mounted && picked != null) _edit(ProfileSetting.birthDate, picked);
@@ -459,7 +429,7 @@ class _SettingsScreenState extends State<_SettingsContent> {
                   const SizedBox(height: 28),
                   Center(
                     child: Text(
-                      'TRAILHEAD // v1.2.0',
+                      'TRAILHEAD // v1.2.2',
                       style: AppTextStyles.labelCaps(
                         color: colors.textSecondary.withValues(alpha: 0.6),
                       ),
@@ -654,14 +624,14 @@ class _SettingsScreenState extends State<_SettingsContent> {
           onTap: _updateDob,
         ),
         SettingsRowTile(
-          icon: PhosphorIcons.genderIntersex,
+          icon: PhosphorIcons.person,
           title: 'Gender',
           subtitle: settings.gender ?? 'Not set',
           colors: colors,
           onTap: _updateGender,
         ),
         SettingsRowTile(
-          icon: PhosphorIcons.scales,
+          icon: PhosphorIcons.barbell,
           title: 'Body Weight',
           subtitle: settings.weight != null
               ? '${settings.weight!.toStringAsFixed(1)} kg'
