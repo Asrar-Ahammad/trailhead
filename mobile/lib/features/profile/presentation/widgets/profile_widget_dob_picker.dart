@@ -52,7 +52,7 @@ class _ProfileDobPickerDialogState extends State<ProfileDobPickerDialog> {
     final initial = widget.initialDate;
     if (initial == null) {
       _step = _DobStep.year;
-      _year = 1995;
+      _year = _today.year;
       _month = 1;
       _day = 1;
     } else {
