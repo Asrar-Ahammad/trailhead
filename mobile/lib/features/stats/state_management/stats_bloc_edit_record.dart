@@ -26,10 +26,21 @@ class RecordEditorBloc extends Bloc<RecordEdit, bool> {
 
   final PersonalRecordsRepository engine;
 
-  Future<void> addBenchmark(String category, String minutes, String seconds) =>
+  Future<void> addBenchmark(
+    String category,
+    String minutes,
+    String seconds, {
+    String hours = '0',
+    DateTime? achievedAt,
+  }) =>
       _submit(() async {
-        final time = parseRecordTime(minutes, seconds);
-        await engine.addManualRecord(category, time, DateTime.now(), null);
+        final time = parseRecordTime(minutes, seconds, hours: hours);
+        await engine.addManualRecord(
+          category,
+          time,
+          achievedAt ?? DateTime.now(),
+          null,
+        );
       });
 
   Future<void> removeBenchmark(String id) =>

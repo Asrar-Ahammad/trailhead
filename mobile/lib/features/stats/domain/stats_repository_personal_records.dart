@@ -30,6 +30,7 @@ class RecordGroup {
 abstract interface class PersonalRecordsRepository {
   Stream<RecordGroup> watchRecords();
   Future<bool> hasBestEffortForRun(String id);
+  Future<void> recomputeBestEfforts();
   Future<PersonalRecord> addManualRecord(
     String category,
     double value,

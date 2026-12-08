@@ -1,81 +1,142 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 
+/// Hero summary card for You > Records showing benchmark count, gold count,
+/// category coverage progress, and optional manual-PR add action.
 class RecordsSummary extends StatelessWidget {
   const RecordsSummary({
     super.key,
     required this.count,
+    required this.goldCount,
+    required this.unlockedCategories,
+    required this.totalCategories,
     required this.description,
     this.onAdd,
   });
 
   final int count;
+  final int goldCount;
+  final int unlockedCategories;
+  final int totalCategories;
   final String description;
   final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final buttonForeground = isDark ? colors.background : colors.textPrimary;
+    final coverage = totalCategories > 0
+        ? (unlockedCategories / totalCategories).clamp(0.0, 1.0)
+        : 0.0;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: colors.surfaceRaised.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.border.withValues(alpha: 0.4)),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.border.withValues(alpha: 0.6)),
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(PhosphorIcons.trophyFill, color: colors.accent, size: 20),
-              const SizedBox(width: 10),
-              Flexible(
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  PhosphorIcons.trophyFill,
+                  color: colors.accent,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '$count BENCHMARKS RECORDED',
-                      style: GoogleFonts.spaceGrotesk(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
-                        color: colors.textPrimary,
-                      ),
+                      '$count BENCHMARKS · $goldCount GOLD #1',
+                      style: AppTextStyles.labelCaps(color: colors.textPrimary),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       description,
-                      style: AppTextStyles.label(
+                      style: AppTextStyles.bodyMedium(
                         color: colors.textSecondary,
-                      ).copyWith(fontSize: 10),
+                      ).copyWith(fontSize: 12),
                     ),
                   ],
                 ),
               ),
+              if (onAdd != null) ...[
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: onAdd,
+                  icon: const Icon(PhosphorIcons.plusBold, size: 14),
+                  label: const Text('ADD PR'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.accent,
+                    foregroundColor: buttonForeground,
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    textStyle: AppTextStyles.label(color: buttonForeground),
+                  ),
+                ),
+              ],
             ],
           ),
-          if (onAdd != null)
-            TextButton.icon(
-              onPressed: onAdd,
-              icon: const Icon(PhosphorIcons.plusBold, size: 12),
-              label: const Text('ADD PR', textAlign: TextAlign.center),
-              style: TextButton.styleFrom(
-                backgroundColor: colors.accent,
-                foregroundColor: colors.surface,
-                textStyle: GoogleFonts.spaceGrotesk(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'CATEGORY COVERAGE',
+                  style: AppTextStyles.label(color: colors.textSecondary),
                 ),
               ),
-            ),
+              Text(
+                '$unlockedCategories / $totalCategories',
+                style: AppTextStyles.bodyMediumBold(color: colors.textPrimary)
+                    .copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: coverage),
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 500),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, _) {
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(100),
+                child: LinearProgressIndicator(
+                  value: value,
+                  minHeight: 8,
+                  color: colors.accent,
+                  backgroundColor: colors.surfaceRaised,
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
