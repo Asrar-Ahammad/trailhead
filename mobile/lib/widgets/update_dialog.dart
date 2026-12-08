@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:trailhead_mobile/services/update_service.dart';
+import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
-import 'package:trailhead_mobile/shared/widgets/pressable_scale.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 enum _UpdatePhase {
@@ -178,18 +179,20 @@ class _UpdateDialogState extends State<UpdateDialog> {
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-          child: AnimatedSwitcher(
-            duration: disableAnimations
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            child: switch (_phase) {
-              _UpdatePhase.available => _buildAvailable(context, colors),
-              _UpdatePhase.downloading => _buildDownloading(context, colors),
-              _UpdatePhase.installing => _buildInstalling(context, colors),
-              _UpdatePhase.error => _buildError(context, colors),
-            },
+          child: SingleChildScrollView(
+            child: AnimatedSwitcher(
+              duration: disableAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: switch (_phase) {
+                _UpdatePhase.available => _buildAvailable(context, colors),
+                _UpdatePhase.downloading => _buildDownloading(context, colors),
+                _UpdatePhase.installing => _buildInstalling(context, colors),
+                _UpdatePhase.error => _buildError(context, colors),
+              },
+            ),
           ),
         ),
       ),
@@ -384,23 +387,25 @@ class _PrimaryActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onPrimary = Theme.of(context).colorScheme.onPrimary;
-    return PressableScale(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
+    final foreground = Theme.of(context).brightness == Brightness.dark
+        ? colors.background
+        : colors.textPrimary;
+    return FilledButton(
+      onPressed: () {
+        context.read<HapticsCubit>().lightImpact();
+        onTap();
+      },
+      style: FilledButton.styleFrom(
+        backgroundColor: colors.accent,
+        foregroundColor: foreground,
+        minimumSize: const Size.fromHeight(48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: colors.accent,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: AppTextStyles.bodyMediumBold(color: onPrimary),
-        ),
+        textStyle: AppTextStyles.bodyMediumBold(color: foreground),
       ),
+      child: Text(label, textAlign: TextAlign.center),
     );
   }
 }
@@ -418,23 +423,23 @@ class _SecondaryActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PressableScale(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
+    return OutlinedButton(
+      onPressed: () {
+        context.read<HapticsCubit>().lightImpact();
+        onTap();
+      },
+      style: OutlinedButton.styleFrom(
+        backgroundColor: colors.surfaceRaised,
+        foregroundColor: colors.textPrimary,
+        minimumSize: const Size.fromHeight(48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: colors.surfaceRaised,
+        side: BorderSide(color: colors.border),
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: colors.border),
         ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: AppTextStyles.bodyMediumBold(color: colors.textPrimary),
-        ),
+        textStyle: AppTextStyles.bodyMediumBold(color: colors.textPrimary),
       ),
+      child: Text(label, textAlign: TextAlign.center),
     );
   }
 }
