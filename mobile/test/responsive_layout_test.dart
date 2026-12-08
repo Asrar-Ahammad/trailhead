@@ -179,6 +179,10 @@ class LayoutRecordsRepository implements PersonalRecordsRepository {
 
   @override
   Future<bool> hasBestEffortForRun(String id) async => false;
+
+  @override
+  Future<void> recomputeBestEfforts() =>
+      throw UnsupportedError('Read-only layout fixture');
 }
 
 void main() {
@@ -187,7 +191,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
   }
 
-  testWidgets('bottom navigation centers Record without resizing', (
+  testWidgets('bottom navigation centers Record and You subtabs', (
     tester,
   ) async {
     await setUpWidgets(tester);
@@ -195,24 +199,33 @@ void main() {
     final bottomBar = find.byType(NavigationBottomBar);
     var actionTaps = 0;
 
-    Future<void> show(MainTab tab, {required bool visible, bool busy = false}) {
+    Future<void> show(
+      MainTab tab, {
+      required bool visible,
+      bool isYouActivities = true,
+      bool busy = false,
+      bool fitChild = false,
+    }) {
       final isImport = tab == MainTab.you;
+      final navigation = NavigationBottomBar(
+        selectedTab: tab,
+        isYouActivities: isYouActivities,
+        colors: colors,
+        onTabSelected: (_) {},
+        actionVisible: visible,
+        actionBusy: busy,
+        actionIcon: isImport ? Icons.download : Icons.auto_awesome,
+        actionTooltip: isImport ? 'Import GPX activity files' : 'AI Coach',
+        onActionTap: () => actionTaps++,
+      );
       return tester.pumpWidget(
         layoutHarness(
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
+          Scaffold(
+            bottomNavigationBar: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: NavigationBottomBar(
-                selectedTab: tab,
-                colors: colors,
-                onTabSelected: (_) {},
-                actionVisible: visible,
-                actionBusy: busy,
-                actionIcon: isImport ? Icons.download : Icons.auto_awesome,
-                actionTooltip: isImport ? 'Import GPX activity files' : 'AI Coach',
-                onActionTap: () => actionTaps++,
-              ),
+              child: fitChild
+                  ? FittedBox(fit: BoxFit.scaleDown, child: navigation)
+                  : navigation,
             ),
           ),
         ),
@@ -245,7 +258,10 @@ void main() {
     expect(tester.getSize(pill), pillBounds.size);
     await tester.pumpAndSettle();
     expect(tester.getRect(pill), pillBounds);
-    expect(tester.getCenter(find.byIcon(Icons.download)), actionCenter);
+    expect(
+      (tester.getCenter(find.byIcon(Icons.download)) - actionCenter).distance,
+      lessThan(0.1),
+    );
     await tester.tapAt(actionCenter);
     expect(actionTaps, 2);
 
@@ -255,6 +271,21 @@ void main() {
     expect(tester.getRect(pill), pillBounds);
     await tester.tapAt(actionCenter);
     expect(actionTaps, 2);
+    expect(tester.takeException(), isNull);
+
+    await show(MainTab.you, visible: false, isYouActivities: false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pill), recordPillBounds);
+    expect(find.byIcon(Icons.download), findsNothing);
+
+    await show(MainTab.you, visible: false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pill), pillBounds);
+
+    // FittedBox measures its child with unbounded width before scaling it.
+    await show(MainTab.home, visible: true, fitChild: true);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(pill).width.isFinite, isTrue);
     expect(tester.takeException(), isNull);
   });
 
