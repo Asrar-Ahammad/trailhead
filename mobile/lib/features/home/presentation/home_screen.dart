@@ -11,6 +11,7 @@ import 'package:trailhead_mobile/features/stats/application/ai_coach_service.dar
 import 'package:trailhead_mobile/features/weather/application/weather_utils.dart';
 import 'package:trailhead_mobile/features/weather/presentation/weather_pace_card.dart';
 import 'package:trailhead_mobile/features/weather/state_management/weather_bloc_pacing.dart';
+import 'package:trailhead_mobile/services/update_service.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:trailhead_mobile/shared/state_management/async_value.dart'
     as state_async;
@@ -22,6 +23,7 @@ import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_spacing.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/shared/widgets/retro_loading_indicator.dart';
+import 'package:trailhead_mobile/widgets/update_dialog.dart';
 
 import '../../run_tracking/application/run_format_utils.dart';
 import '../data/home_repository_implementation_dashboard.dart';
@@ -46,8 +48,37 @@ class HomeScreen extends StatelessWidget {
   );
 }
 
-class _HomeDashboard extends StatelessWidget {
+class _HomeDashboard extends StatefulWidget {
   const _HomeDashboard();
+
+  @override
+  State<_HomeDashboard> createState() => _HomeDashboardState();
+}
+
+class _HomeDashboardState extends State<_HomeDashboard> {
+  static bool _hasCheckedUpdate = false;
+  late final UpdateService _updateService = UpdateService();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_hasCheckedUpdate) {
+      _hasCheckedUpdate = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate());
+    }
+  }
+
+  Future<void> _checkForUpdate() async {
+    final update = await _updateService.checkForUpdate();
+    if (!mounted || update == null) return;
+
+    await UpdateDialog.show(
+      context,
+      info: update,
+      updateService: _updateService,
+      onLater: () => _updateService.skipVersion(update.version),
+    );
+  }
 
   String _getFormattedDate() {
     final now = DateTime.now();

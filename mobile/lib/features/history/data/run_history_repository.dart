@@ -3,6 +3,7 @@ import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isar.dart';
 import '../../run_tracking/data/recorded_route_points.dart';
 import 'package:trailhead_mobile/features/stats/data/models/personal_record_isar.dart';
+import 'package:trailhead_mobile/features/stats/data/stats_repository_implementation_personal_records.dart';
 import '../domain/entities/manual_run.dart';
 import '../domain/repositories/manual_run_repository.dart';
 
@@ -47,14 +48,19 @@ class RunHistoryRepository implements ManualRunRepository {
   Future<List<RunPointIsar>> getRunPoints(String clientRunId) =>
       readRecordedRoute(_isar, clientRunId);
 
-  Future<void> deleteRun(int id, {String? clientRunId}) =>
-      _isar.writeTxn(() => _deleteRun(id, clientRunId));
+  Future<void> deleteRun(int id, {String? clientRunId}) async {
+    await _isar.writeTxn(() => _deleteRun(id, clientRunId));
+    await PersonalRecordsIsar.recomputeBestEffortsInIsar(_isar);
+  }
 
-  Future<void> deleteRuns(Set<int> ids) => _isar.writeTxn(() async {
-    for (final id in ids) {
-      await _deleteRun(id, null);
-    }
-  });
+  Future<void> deleteRuns(Set<int> ids) async {
+    await _isar.writeTxn(() async {
+      for (final id in ids) {
+        await _deleteRun(id, null);
+      }
+    });
+    await PersonalRecordsIsar.recomputeBestEffortsInIsar(_isar);
+  }
 
   Future<void> _deleteRun(int id, String? clientRunId) async {
     var run = await _isar.runIsars.get(id);
@@ -75,6 +81,9 @@ class RunHistoryRepository implements ManualRunRepository {
         await _isar.runPointIsars.putAll(points);
       }
     });
+    if (run.status == 'completed') {
+      await PersonalRecordsIsar.recomputeBestEffortsInIsar(_isar);
+    }
   }
 
   @override
