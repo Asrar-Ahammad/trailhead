@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
@@ -22,8 +21,8 @@ import 'package:trailhead_mobile/features/home/presentation/home_screen.dart';
 import 'package:trailhead_mobile/features/you/presentation/you_screen.dart';
 import '../domain/navigation_entity_main_tab.dart';
 import '../domain/navigation_use_case_confirm_exit.dart';
+import 'navigation_widget_bottom_bar.dart';
 import 'navigation_widget_exit_toast.dart';
-import 'navigation_widget_main_tab_bar.dart';
 
 class MainScaffold extends StatefulWidget {
   const MainScaffold({super.key});
@@ -241,10 +240,7 @@ class _MainScaffoldState extends State<MainScaffold>
                     child: Transform.scale(
                       scale: scale,
                       alignment: Alignment.bottomCenter,
-                      child: Opacity(
-                        opacity: opacity,
-                        child: child,
-                      ),
+                      child: Opacity(opacity: opacity, child: child),
                     ),
                   );
                 },
@@ -258,9 +254,7 @@ class _MainScaffoldState extends State<MainScaffold>
                         colors: [
                           (_isAtBottom || tab == MainTab.record)
                               ? Colors.transparent
-                              : Colors.black.withValues(
-                                  alpha: gradientOpacity,
-                                ),
+                              : Colors.black.withValues(alpha: gradientOpacity),
                           Colors.transparent,
                         ],
                       ),

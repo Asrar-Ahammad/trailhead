@@ -24,38 +24,42 @@ class NavigationTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tabs = [
+      _NavBarItem(
+        isSelected: selectedTab == MainTab.home,
+        label: 'Home',
+        iconRegular: PhosphorIconsRegular.house,
+        iconFill: PhosphorIconsFill.house,
+        colors: colors,
+        onTap: () => onTap(MainTab.home),
+      ),
+      _NavBarItem(
+        isSelected: selectedTab == MainTab.record,
+        label: 'Record',
+        iconRegular: PhosphorIconsRegular.personSimpleRun,
+        iconFill: PhosphorIconsFill.personSimpleRun,
+        colors: colors,
+        onTap: () => onTap(MainTab.record),
+      ),
+      _NavBarItem(
+        isSelected: selectedTab == MainTab.you,
+        label: 'You',
+        iconRegular: PhosphorIconsRegular.user,
+        iconFill: PhosphorIconsFill.user,
+        avatarPath: youAvatarPath,
+        colors: colors,
+        onTap: () => onTap(MainTab.you),
+      ),
+    ];
     return Padding(
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _NavBarItem(
-            isSelected: selectedTab == MainTab.home,
-            label: 'Home',
-            iconRegular: PhosphorIconsRegular.house,
-            iconFill: PhosphorIconsFill.house,
-            colors: colors,
-            onTap: () => onTap(MainTab.home),
-          ),
-          const SizedBox(width: 4),
-          _NavBarItem(
-            isSelected: selectedTab == MainTab.record,
-            label: 'Record',
-            iconRegular: PhosphorIconsRegular.personSimpleRun,
-            iconFill: PhosphorIconsFill.personSimpleRun,
-            colors: colors,
-            onTap: () => onTap(MainTab.record),
-          ),
-          const SizedBox(width: 4),
-          _NavBarItem(
-            isSelected: selectedTab == MainTab.you,
-            label: 'You',
-            iconRegular: PhosphorIconsRegular.user,
-            iconFill: PhosphorIconsFill.user,
-            avatarPath: youAvatarPath,
-            colors: colors,
-            onTap: () => onTap(MainTab.you),
-          ),
+          for (final (index, tab) in tabs.indexed) ...[
+            if (index > 0) const SizedBox(width: 4),
+            Expanded(flex: tab.isSelected ? 2 : 1, child: tab),
+          ],
         ],
       ),
     );
@@ -168,40 +172,37 @@ class _NavBarItemState extends State<_NavBarItem>
               onAccent,
               t,
             );
-            final horizontalPadding = 18.0 + (2.0 * t);
             final hasAvatar =
                 widget.avatarPath != null &&
                 File(widget.avatarPath!).existsSync();
-            final verticalPadding = hasAvatar ? (7.0 + 5.0 * t) : 12.0;
 
             return Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: verticalPadding,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
                 color: pillColor,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   _buildLeading(contentColor, t, hasAvatar),
-                  ClipRect(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: t,
-                      child: Opacity(
-                        opacity: t,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: Text(
-                            widget.label,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: AppTextStyles.bodyMediumBold(
-                              color: contentColor,
-                            ).copyWith(fontSize: 14),
+                  Flexible(
+                    child: ClipRect(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: t,
+                        child: Opacity(
+                          opacity: t,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Text(
+                              widget.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.bodyMediumBold(
+                                color: contentColor,
+                              ).copyWith(fontSize: 14),
+                            ),
                           ),
                         ),
                       ),

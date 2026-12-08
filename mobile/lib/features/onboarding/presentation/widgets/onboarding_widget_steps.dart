@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_kinetic_headline.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_route_canvas.dart';
+import 'package:trailhead_mobile/features/onboarding/state_management/onboarding_bloc_setup.dart';
 import 'package:trailhead_mobile/features/onboarding/state_management/onboarding_cubit_setup.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
@@ -59,39 +60,45 @@ class _OnboardingStepShell extends StatelessWidget {
                       parallaxFactor: 10,
                       offsetY: 10,
                       duration: const Duration(milliseconds: 300),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.accentMuted,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: colors.accent.withValues(alpha: 0.35),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 6,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.accentMuted,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: colors.accent.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Text(
+                                badge,
+                                style: AppTextStyles.retroLabel(
+                                  color: colors.accent,
+                                ),
                               ),
                             ),
-                            child: Text(
-                              badge,
+                            Text(
+                              '$stepNum / $totalNum',
                               style: AppTextStyles.retroLabel(
-                                color: colors.accent,
+                                color: colors.textSecondary,
+                              ).copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
-                          ),
-                          Text(
-                            '$stepNum / $totalNum',
-                            style: AppTextStyles.retroLabel(
-                              color: colors.textSecondary,
-                            ).copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     SizedBox(height: isCompact ? 12 : 16),
@@ -728,21 +735,29 @@ class OnboardingPermissionsStep extends StatelessWidget {
     required this.isActive,
     required this.pageOffset,
     required this.totalSteps,
-    required this.requesting,
-    required this.isGranted,
+    required this.status,
     required this.onRequest,
+    required this.onRequestBackground,
   });
 
   final AppColors colors;
   final bool isActive;
   final double pageOffset;
   final int totalSteps;
-  final bool requesting;
-  final bool isGranted;
+  final OnboardingStatus status;
   final VoidCallback onRequest;
+  final VoidCallback onRequestBackground;
 
   @override
   Widget build(BuildContext context) {
+    final requestingBackground = status == OnboardingStatus.requestingBackground;
+    final requiresBackground =
+        status == OnboardingStatus.backgroundRequired || requestingBackground;
+    final isGranted = requiresBackground ||
+        status == OnboardingStatus.alreadyGranted ||
+        status == OnboardingStatus.granted;
+    final requesting = status == OnboardingStatus.requesting ||
+        status == OnboardingStatus.checkingPermissions;
     return _OnboardingStepShell(
       colors: colors,
       badge: 'QUICK SETUP',
@@ -754,8 +769,9 @@ class OnboardingPermissionsStep extends StatelessWidget {
         OnboardingKineticLine(text: 'NEVER LOSE'),
         OnboardingKineticLine(text: 'A KILOMETER', isAccent: true),
       ],
-      subtitle:
-          'Grant location and motion once so routes, pace splits, and step rings record automatically.',
+      subtitle: requiresBackground
+          ? 'Choose “Allow all the time” in Android’s location settings to keep recording with your screen locked.'
+          : 'Grant location and motion once so routes, pace splits, and step rings record automatically.',
       body: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
@@ -790,7 +806,7 @@ class OnboardingPermissionsStep extends StatelessWidget {
             PressableScale(
               onTap: requesting || isGranted ? null : onRequest,
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                 decoration: BoxDecoration(
                   color: isGranted
                       ? colors.success.withValues(alpha: 0.15)
@@ -811,15 +827,35 @@ class OnboardingPermissionsStep extends StatelessWidget {
                         ),
                       )
                     : Text(
-                        isGranted
-                            ? '✓ LOCATION & MOTION READY'
-                            : 'ALLOW LOCATION & MOTION',
+                        switch ((requiresBackground, isGranted)) {
+                          (true, _) => '✓ LOCATION & MOTION READY',
+                          (false, true) => '✓ TRACKING PERMISSIONS READY',
+                          _ => 'ALLOW LOCATION & MOTION',
+                        },
+                        textAlign: TextAlign.center,
                         style: AppTextStyles.labelCaps(
                           color: isGranted ? colors.success : colors.accent,
                         ).copyWith(fontSize: 12, letterSpacing: 0.8),
                       ),
               ),
             ),
+            if (requiresBackground) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: requestingBackground ? null : onRequestBackground,
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.accent,
+                  minimumSize: const Size(0, 48),
+                  textStyle: AppTextStyles.labelCaps(),
+                ),
+                child: Text(
+                  requestingBackground
+                      ? 'CHECKING BACKGROUND LOCATION'
+                      : 'ALLOW BACKGROUND LOCATION',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
           ],
         ),
       ),

@@ -66,7 +66,11 @@ class SharedModule {
     getIt.registerFactory<OnboardingBloc>(() {
       final tracker = getIt<RunTrackerCubit>();
       return OnboardingBloc(
-        RequestOnboardingPermissions(foreground: tracker.requestForegroundPermission, background: tracker.requestBackgroundPermission),
+        RequestOnboardingPermissions(
+          check: tracker.checkTrackingPermissions,
+          foreground: tracker.requestForegroundPermission,
+          background: tracker.requestBackgroundPermission,
+        ),
         getIt<OnboardingCubit>().completeOnboarding,
       );
     });
