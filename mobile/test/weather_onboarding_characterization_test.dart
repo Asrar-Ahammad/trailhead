@@ -77,29 +77,85 @@ void main() {
     },
   );
 
-  test('foreground denial skips background request and allows retry', () async {
+  test(
+    'background location needs its own action after foreground access',
+    () async {
+      var grantForeground = false;
+      var foregroundGranted = false;
+      var backgroundGranted = false;
+      var backgroundCalls = 0;
+      final backgroundResult = Completer<bool>();
+      final bloc = OnboardingBloc(
+        RequestOnboardingPermissions(
+          check: () async =>
+              (foreground: foregroundGranted, background: backgroundGranted),
+          foreground: () async => foregroundGranted = grantForeground,
+          background: () {
+            backgroundCalls++;
+            return backgroundResult.future;
+          },
+        ),
+        () async {},
+      );
+      addTearDown(bloc.close);
+      final denied = bloc.stream.firstWhere(
+        (s) => s == OnboardingStatus.denied,
+      );
+      bloc.add(OnboardingAction.requestPermissions);
+      await denied;
+      expect(backgroundCalls, 0);
+      grantForeground = true;
+      final needsBackground = bloc.stream.firstWhere(
+        (s) => s == OnboardingStatus.backgroundRequired,
+      );
+      bloc.add(OnboardingAction.requestPermissions);
+      await needsBackground;
+      expect(backgroundCalls, 0);
+
+      final requestingBackground = bloc.stream.firstWhere(
+        (s) => s == OnboardingStatus.requestingBackground,
+      );
+      bloc.add(OnboardingAction.requestBackgroundPermission);
+      await requestingBackground;
+
+      final ready = bloc.stream.firstWhere(
+        (s) => s == OnboardingStatus.granted,
+      );
+      backgroundGranted = true;
+      backgroundResult.complete(true);
+      await ready;
+      expect(backgroundCalls, 1);
+    },
+  );
+
+  test('the guide rechecks permissions without opening a request', () async {
     var granted = false;
-    var backgroundCalls = 0;
-    final bloc = OnboardingBloc(
-      RequestOnboardingPermissions(
-        foreground: () async => granted,
-        background: () async {
-          backgroundCalls++;
-          return true;
-        },
-      ),
-      () async {},
+    final permissions = RequestOnboardingPermissions(
+      check: () async => (foreground: granted, background: granted),
+      foreground: () async => fail('Foreground request should be skipped'),
+      background: () async => fail('Background request should be skipped'),
     );
+    final bloc = OnboardingBloc(permissions, () async {});
     addTearDown(bloc.close);
-    final denied = bloc.stream.firstWhere((s) => s == OnboardingStatus.denied);
-    bloc.add(OnboardingAction.requestPermissions);
-    await denied;
-    expect(backgroundCalls, 0);
+
+    final missing = bloc.stream.firstWhere((s) => s == OnboardingStatus.idle);
+    bloc.add(OnboardingAction.checkPermissions);
+    await missing;
+
     granted = true;
-    final ready = bloc.stream.firstWhere((s) => s == OnboardingStatus.granted);
-    bloc.add(OnboardingAction.requestPermissions);
+    final ready = bloc.stream.firstWhere(
+      (s) => s == OnboardingStatus.alreadyGranted,
+    );
+    bloc.add(OnboardingAction.checkPermissions);
     await ready;
-    expect(backgroundCalls, 1);
+    expect(await permissions(forBackground: false), (
+      foreground: true,
+      background: true,
+    ));
+    expect(await permissions(forBackground: true), (
+      foreground: true,
+      background: true,
+    ));
   });
 
   test(
@@ -109,6 +165,7 @@ void main() {
       var saves = 0;
       final bloc = OnboardingBloc(
         RequestOnboardingPermissions(
+          check: () async => (foreground: false, background: false),
           foreground: () => foreground.future,
           background: () async => true,
         ),

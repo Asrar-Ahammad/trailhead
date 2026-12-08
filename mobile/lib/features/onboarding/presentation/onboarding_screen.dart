@@ -8,7 +8,6 @@ import 'package:trailhead_mobile/features/onboarding/state_management/onboarding
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
-import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/shared/widgets/pressable_scale.dart';
@@ -19,7 +18,11 @@ class OnboardingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MultiBlocProvider(
     providers: [
-      BlocProvider(create: (_) => context.read<CreateOnboardingBloc>()()),
+      BlocProvider(
+        create: (_) =>
+            context.read<CreateOnboardingBloc>()()
+              ..add(OnboardingAction.checkPermissions),
+      ),
       BlocProvider(
         create: (_) =>
             context.read<CreateOnboardingSetupCubit>()()
@@ -37,7 +40,8 @@ class _OnboardingFlow extends StatefulWidget {
   State<_OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
-class _OnboardingFlowState extends State<_OnboardingFlow> {
+class _OnboardingFlowState extends State<_OnboardingFlow>
+    with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   int _currentPage = 0;
   bool _goingForward = true;
@@ -45,9 +49,23 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
   static const int _totalSteps = 5;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<OnboardingBloc>().add(OnboardingAction.checkPermissions);
+    }
   }
 
   void _onPageChanged(int index) {
@@ -97,9 +115,9 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
     }
   }
 
-  void _requestPermissions() {
+  void _requestPermissions(OnboardingAction action) {
     context.read<HapticsCubit>().lightImpact();
-    context.read<OnboardingBloc>().add(OnboardingAction.requestPermissions);
+    context.read<OnboardingBloc>().add(action);
   }
 
   void _onStatusChanged(BuildContext context, OnboardingStatus status) {
@@ -111,9 +129,9 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
       return;
     }
     final message = switch (status) {
-      OnboardingStatus.granted => 'Location & motion enabled!',
+      OnboardingStatus.granted => 'Tracking permissions are ready.',
       OnboardingStatus.denied =>
-        'Permissions skipped — you can enable them anytime in Settings.',
+        'Some permissions are still off. You can continue or enable them in Settings.',
       OnboardingStatus.saveFailed =>
         'Could not save onboarding state. Please try again.',
       _ => null,
@@ -130,6 +148,7 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
     final colors = Theme.of(context).extension<AppColors>()!;
     final isLastPage = _currentPage == _totalSteps - 1;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final permissionStatus = context.watch<OnboardingBloc>().state;
 
     return BlocListener<OnboardingBloc, OnboardingStatus>(
       listener: _onStatusChanged,
@@ -292,15 +311,12 @@ class _OnboardingFlowState extends State<_OnboardingFlow> {
                           isActive: _currentPage == 4,
                           pageOffset: offsetFor(4),
                           totalSteps: _totalSteps,
-                          requesting: context.select(
-                            (OnboardingBloc bloc) =>
-                                bloc.state == OnboardingStatus.requesting,
+                          status: permissionStatus,
+                          onRequest: () =>
+                              _requestPermissions(OnboardingAction.requestPermissions),
+                          onRequestBackground: () => _requestPermissions(
+                            OnboardingAction.requestBackgroundPermission,
                           ),
-                          isGranted: context.select(
-                            (RunTrackerCubit tracker) =>
-                                tracker.state.permissionsGranted,
-                          ),
-                          onRequest: _requestPermissions,
                         ),
                       ],
                     );

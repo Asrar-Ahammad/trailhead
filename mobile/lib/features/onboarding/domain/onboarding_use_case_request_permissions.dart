@@ -1,18 +1,24 @@
+typedef OnboardingPermissionAccess = ({bool foreground, bool background});
+
 class RequestOnboardingPermissions {
   const RequestOnboardingPermissions({
+    required this.check,
     required this.foreground,
     required this.background,
   });
+  final Future<OnboardingPermissionAccess> Function() check;
   final Future<bool> Function() foreground;
   final Future<bool> Function() background;
 
-  Future<bool> call() async {
-    if (!await foreground()) return false;
-    try {
+  Future<OnboardingPermissionAccess> call({required bool forBackground}) async {
+    final access = await check();
+    if (forBackground && access.foreground && !access.background) {
       await background();
-    } catch (_) {
-      // Foreground tracking is already authorized if background is declined.
+    } else if (!forBackground && !access.foreground) {
+      await foreground();
+    } else {
+      return access;
     }
-    return true;
+    return check();
   }
 }
