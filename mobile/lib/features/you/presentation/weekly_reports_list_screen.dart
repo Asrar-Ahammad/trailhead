@@ -168,7 +168,7 @@ class WeeklyReportsListScreen extends StatelessWidget {
     final timeStr = hours > 0 ? '${hours}h ${mins}m' : '${mins}m';
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           margin: const EdgeInsets.only(bottom: 16, top: 8),
@@ -279,11 +279,14 @@ class WeeklyReportsListScreen extends StatelessWidget {
           },
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 12,
-              runSpacing: 8,
-              children: [
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -307,7 +310,7 @@ class WeeklyReportsListScreen extends StatelessWidget {
                   spacing: 8,
                   children: [
                     Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
                           RunFormatUtils.formatDistance(
@@ -339,6 +342,7 @@ class WeeklyReportsListScreen extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

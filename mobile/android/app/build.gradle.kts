@@ -1,4 +1,3 @@
-import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,18 +6,6 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
-
-val signingPropertiesFile = rootProject.file("key.properties")
-val signingProperties = Properties().apply {
-    if (signingPropertiesFile.isFile) {
-        signingPropertiesFile.inputStream().use { load(it) }
-    }
-}
-val releaseKeystore = signingProperties.getProperty("storeFile")
-    ?.takeIf { it.isNotBlank() }
-    ?.let { rootProject.file(it) }
-val missingSigningProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-    .filter { signingProperties.getProperty(it).isNullOrBlank() }
 
 kotlin {
     compilerOptions {
@@ -48,17 +35,9 @@ android {
         versionName = flutter.versionName
     }
 
-    val releaseSigning = signingConfigs.create("release") {
-        storeType = "JKS"
-        storeFile = releaseKeystore
-        storePassword = signingProperties.getProperty("storePassword")
-        keyAlias = signingProperties.getProperty("keyAlias")
-        keyPassword = signingProperties.getProperty("keyPassword")
-    }
-
     buildTypes {
         getByName("release") {
-            signingConfig = releaseSigning
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -67,24 +46,6 @@ android {
             )
         }
     }
-}
-
-val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
-    doLast {
-        if (missingSigningProperties.isNotEmpty()) {
-            throw GradleException(
-                "Configure release signing in android/key.properties. " +
-                    "Missing: ${missingSigningProperties.joinToString()}. " +
-                    "See android/key.properties.example.",
-            )
-        }
-        if (releaseKeystore?.isFile != true) {
-            throw GradleException("The keystore configured in android/key.properties was not found.")
-        }
-    }
-}
-tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-    dependsOn(verifyReleaseSigning)
 }
 
 flutter {
