@@ -2,6 +2,9 @@ import '../../features/onboarding/data/onboarding_repository_implementation_comp
 import '../../features/onboarding/domain/onboarding_repository_completion.dart';
 import '../../features/onboarding/domain/onboarding_use_case_request_permissions.dart';
 import '../../features/onboarding/state_management/onboarding_bloc_setup.dart';
+import '../../features/onboarding/state_management/onboarding_cubit_setup.dart';
+import '../../features/profile/domain/profile_repository_settings.dart';
+import '../../shared/state_management/global/goals_cubit_targets.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
@@ -63,10 +66,25 @@ class SharedModule {
     getIt.registerFactory<OnboardingBloc>(() {
       final tracker = getIt<RunTrackerCubit>();
       return OnboardingBloc(
-        RequestOnboardingPermissions(foreground: tracker.requestForegroundPermission, background: tracker.requestBackgroundPermission),
+        RequestOnboardingPermissions(
+          check: tracker.checkTrackingPermissions,
+          foreground: tracker.requestForegroundPermission,
+          background: tracker.requestBackgroundPermission,
+        ),
         getIt<OnboardingCubit>().completeOnboarding,
       );
     });
+    getIt.registerFactory<OnboardingSetupCubit>(
+      () => OnboardingSetupCubit(
+        saveGoals: getIt<GoalsCubit>().saveGoals,
+        saveAudioCues: (enabled) => getIt<ProfileSettingsRepository>().write(
+          ProfileSetting.audioCues,
+          enabled,
+        ),
+        loadGoals: getIt<GoalsCubit>().repository.load,
+        loadAudioCues: () => getIt<ProfileSettingsRepository>().read().audioCues,
+      ),
+    );
   }
 
   static void _registerAi(GetIt getIt) {

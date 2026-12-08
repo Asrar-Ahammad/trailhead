@@ -160,6 +160,18 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
 
   Future<void> recheckPermissions() => _checkPermissionsSilently();
 
+  Future<({bool foreground, bool background})> checkTrackingPermissions() async {
+    final location = await Geolocator.checkPermission();
+    final hasLocation = location == LocationPermission.always ||
+        location == LocationPermission.whileInUse;
+    return (
+      foreground: hasLocation && (!Platform.isAndroid ||
+          (await Permission.activityRecognition.isGranted &&
+              await Permission.notification.isGranted)),
+      background: !Platform.isAndroid || location == LocationPermission.always,
+    );
+  }
+
   Future<void> fetchInitialLocation({bool force = false}) async {
     final isRunning = state.status == 'running';
     if (isRunning && !force) return;
@@ -252,6 +264,9 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+    } else if (permission == LocationPermission.deniedForever) {
+      await openAppSettings();
+      permission = await Geolocator.checkPermission();
     }
     final granted =
         permission == LocationPermission.always ||
@@ -284,7 +299,8 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   Future<bool> requestBackgroundPermission() async {
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.whileInUse) {
-      permission = await Geolocator.requestPermission();
+      await Permission.locationAlways.request();
+      permission = await Geolocator.checkPermission();
     }
     final granted = permission == LocationPermission.always;
 

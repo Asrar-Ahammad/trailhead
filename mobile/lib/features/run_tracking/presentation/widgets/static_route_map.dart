@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../shared/theme/app_colors.dart';
+import 'package:trailhead_mobile/features/run_tracking/domain/route_polyline_smoother.dart';
 import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_calculations.dart';
 
 /// Static, read-only route map shown after a run is completed.
@@ -11,7 +12,7 @@ import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_c
 /// green start marker, and coral finish flag.
 ///
 /// [points] must be in chronological order (start → end).
-class StaticRouteMap extends StatelessWidget {
+class StaticRouteMap extends StatefulWidget {
   const StaticRouteMap({
     super.key,
     required this.points,
@@ -21,8 +22,14 @@ class StaticRouteMap extends StatelessWidget {
     this.useMiles = false,
     this.padding = const EdgeInsets.all(32.0),
     this.animationProgress,
+    this.routeAnimation,
     this.isMonochrome = false,
+    this.isSatellite = false,
     this.interactive = false,
+    this.routeColor,
+    this.borderRadius = 12.0,
+    this.brightnessOverride,
+    this.tilesLoadedNotifier,
   });
 
   final List<LatLng> points;
@@ -32,21 +39,70 @@ class StaticRouteMap extends StatelessWidget {
   final bool useMiles;
   final EdgeInsets padding;
   final double? animationProgress;
+  final Animation<double>? routeAnimation;
   final bool isMonochrome;
+  final bool isSatellite;
   final bool interactive;
+  final Color? routeColor;
+  final double borderRadius;
+  final Brightness? brightnessOverride;
+  final ValueNotifier<bool>? tilesLoadedNotifier;
 
+  @override
+  State<StaticRouteMap> createState() => _StaticRouteMapState();
+}
+
+class _StaticRouteMapState extends State<StaticRouteMap> {
   // Single free OSM tile URL — no API key needed.
   static const String _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const String _satelliteTileUrl =
+      'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}';
 
-  /// Builds the tile layer with optional monochrome (grayscale) or dark mode filtering.
+  late List<LatLng> _smoothedAll;
+  LatLngBounds? _bounds;
+
+  @override
+  void initState() {
+    super.initState();
+    _recomputeGeometry();
+  }
+
+  @override
+  void didUpdateWidget(covariant StaticRouteMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.points, widget.points) &&
+        (oldWidget.points.length != widget.points.length ||
+            (widget.points.isNotEmpty &&
+                (oldWidget.points.first != widget.points.first ||
+                    oldWidget.points.last != widget.points.last)))) {
+      _recomputeGeometry();
+    }
+  }
+
+  void _recomputeGeometry() {
+    _bounds = _fitBounds();
+    _smoothedAll = smoothRoutePolyline(widget.points);
+  }
+
+  /// Builds the tile layer with optional satellite, monochrome, or dark mode filtering.
   Widget _buildTileLayer(Brightness brightness) {
-    final tileLayer = TileLayer(
-      urlTemplate: _osmTileUrl,
-      tileProvider: NetworkTileProvider(),
-      userAgentPackageName: 'com.trailhead.mobile',
-    );
+    final urlTemplate = widget.isSatellite ? _satelliteTileUrl : _osmTileUrl;
+    final Widget tileLayer = widget.tilesLoadedNotifier != null
+        ? _TrackedTileLayer(
+            urlTemplate: urlTemplate,
+            tilesLoadedNotifier: widget.tilesLoadedNotifier!,
+          )
+        : TileLayer(
+            urlTemplate: urlTemplate,
+            tileProvider: NetworkTileProvider(),
+            userAgentPackageName: 'com.trailhead.mobile',
+          );
 
-    if (isMonochrome) {
+    if (widget.isSatellite) {
+      return tileLayer;
+    }
+
+    if (widget.isMonochrome) {
       if (brightness == Brightness.dark) {
         // High-contrast dark monochrome (grayscale inverted)
         return ColorFiltered(
@@ -91,8 +147,8 @@ class StaticRouteMap extends StatelessWidget {
   /// Returns null if there are fewer than 2 distinct points (zero-area bounds
   /// would cause an infinite zoom crash in flutter_map).
   LatLngBounds? _fitBounds() {
-    if (points.length < 2) return null;
-    final bounds = LatLngBounds.fromPoints(points);
+    if (widget.points.length < 2) return null;
+    final bounds = LatLngBounds.fromPoints(widget.points);
     // Guard against zero-area bounds (all points identical)
     if (bounds.north == bounds.south && bounds.east == bounds.west) return null;
     return bounds;
@@ -101,7 +157,7 @@ class StaticRouteMap extends StatelessWidget {
   /// Calculates exact milestone coordinates along the path (e.g. 1 km, 2 km...).
   List<_MilestonePoint> _calculateMilestones(List<LatLng> pts) {
     if (pts.length < 2) return const [];
-    final intervalM = useMiles ? 1609.344 : 1000.0;
+    final intervalM = widget.useMiles ? 1609.344 : 1000.0;
     final milestones = <_MilestonePoint>[];
     double accumulatedM = 0.0;
     int nextMilestone = 1;
@@ -134,37 +190,55 @@ class StaticRouteMap extends StatelessWidget {
     return milestones;
   }
 
+  List<LatLng> _sliceSmoothedForProgress(double? progress) {
+    if (progress == null || progress >= 1.0 || _smoothedAll.length < 2) {
+      return _smoothedAll;
+    }
+    final p = progress.clamp(0.0, 1.0);
+    final exact = (_smoothedAll.length - 1) * p;
+    final whole = exact.floor();
+    final frac = exact - whole;
+    final base = _smoothedAll.sublist(0, whole + 1);
+    if (whole + 1 < _smoothedAll.length && frac > 0) {
+      final a = _smoothedAll[whole];
+      final b = _smoothedAll[whole + 1];
+      return [
+        ...base,
+        LatLng(
+          a.latitude + (b.latitude - a.latitude) * frac,
+          a.longitude + (b.longitude - a.longitude) * frac,
+        ),
+      ];
+    }
+    return base;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    final brightness = Theme.of(context).brightness;
+    final brightness =
+        widget.brightnessOverride ?? Theme.of(context).brightness;
 
-    if (points.isEmpty) {
+    if (widget.points.isEmpty) {
       return _EmptyMapPlaceholder(colors: colors);
     }
 
-    final bounds = _fitBounds();
+    final bounds = _bounds;
     final center = bounds != null
         ? LatLng(
             (bounds.north + bounds.south) / 2,
             (bounds.east + bounds.west) / 2,
           )
-        : points.first;
-
-    List<LatLng> renderPoints = points;
-    if (animationProgress != null) {
-      final pointsToShow = (points.length * animationProgress!).ceil().clamp(1, points.length);
-      renderPoints = points.sublist(0, pointsToShow);
-    }
+        : widget.points.first;
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(widget.borderRadius),
       child: FlutterMap(
         options: MapOptions(
           initialCameraFit: bounds != null
               ? CameraFit.bounds(
                   bounds: bounds,
-                  padding: padding,
+                  padding: widget.padding,
                   maxZoom: 18,
                 )
               : null,
@@ -172,79 +246,32 @@ class StaticRouteMap extends StatelessWidget {
           initialZoom: 15.0, // used when bounds is null (single/identical points)
           backgroundColor: Colors.transparent,
           interactionOptions: InteractionOptions(
-            flags: interactive
+            flags: widget.interactive
                 ? InteractiveFlag.drag | InteractiveFlag.pinchZoom |
                     InteractiveFlag.doubleTapZoom
                 : InteractiveFlag.none,
           ),
         ),
         children: [
-          if (showBaseMap)
-            _buildTileLayer(brightness),
+          if (widget.showBaseMap) _buildTileLayer(brightness),
 
-
-          // Full route polyline
-          if (renderPoints.length >= 2)
-            PolylineLayer(
-              polylines: [
-                Polyline(
-                  points: renderPoints,
-                  strokeWidth: 3.5,
-                  color: colors.accent,
-                  strokeCap: StrokeCap.round,
-                  strokeJoin: StrokeJoin.round,
-                ),
-              ],
-            ),
-
-          // Strava-style kilometer / milestone markers along route polyline
-          if (showMarkers && showKilometerMarkers)
-            MarkerLayer(
-              markers: [
-                ..._calculateMilestones(renderPoints).map(
-                  (m) => Marker(
-                    point: m.point,
-                    width: 22,
-                    height: 22,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: colors.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: colors.textPrimary,
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1.5),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: Text(
-                          '${m.number}',
-                          style: GoogleFonts.spaceGrotesk(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                            height: 1.0,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          if (widget.routeAnimation != null)
+            AnimatedBuilder(
+              animation: widget.routeAnimation!,
+              builder: (context, _) => _buildAnimatedOverlays(
+                colors,
+                widget.routeAnimation!.value,
+              ),
+            )
+          else
+            _buildAnimatedOverlays(colors, widget.animationProgress),
 
           // Start marker (Green circle with white inner dot)
-          if (showMarkers)
+          if (widget.showMarkers)
             MarkerLayer(
               markers: [
                 Marker(
-                  point: renderPoints.first,
+                  point: widget.points.first,
                   width: 22,
                   height: 22,
                   child: Container(
@@ -277,21 +304,44 @@ class StaticRouteMap extends StatelessWidget {
                 ),
               ],
             ),
+        ],
+      ),
+    );
+  }
 
-          // End marker (Checkerboard finish pattern)
-          if (showMarkers && renderPoints.length > 1 && (animationProgress == null || animationProgress! >= 1.0))
-            MarkerLayer(
-              markers: [
-                Marker(
-                  point: renderPoints.last,
-                  width: 24,
-                  height: 24,
+  Widget _buildAnimatedOverlays(AppColors colors, double? progress) {
+    final animatedPolylinePoints = _sliceSmoothedForProgress(progress);
+    final isComplete = progress == null || progress >= 1.0;
+
+    return Stack(
+      children: [
+        if (animatedPolylinePoints.length >= 2)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: animatedPolylinePoints,
+                strokeWidth: 3.5,
+                color: widget.routeColor ?? colors.accent,
+                strokeCap: StrokeCap.round,
+                strokeJoin: StrokeJoin.round,
+              ),
+            ],
+          ),
+        if (widget.showMarkers && widget.showKilometerMarkers && isComplete)
+          MarkerLayer(
+            markers: [
+              ..._calculateMilestones(widget.points).map(
+                (m) => Marker(
+                  point: m.point,
+                  width: 22,
+                  height: 22,
                   child: Container(
                     decoration: BoxDecoration(
+                      color: colors.surface,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: colors.surface,
-                        width: 2,
+                        color: colors.textPrimary,
+                        width: 1.5,
                       ),
                       boxShadow: [
                         BoxShadow(
@@ -301,18 +351,72 @@ class StaticRouteMap extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: const ClipOval(
-                      child: CustomPaint(
-                        size: Size(20, 20),
-                        painter: _CheckerboardPainter(),
+                    child: Center(
+                      child: Text(
+                        '${m.number}',
+                        style: GoogleFonts.spaceGrotesk(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                          height: 1.0,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ],
-            ),
-        ],
-      ),
+              ),
+            ],
+          ),
+        if (widget.showMarkers && !isComplete && animatedPolylinePoints.isNotEmpty)
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: animatedPolylinePoints.last,
+                width: 14,
+                height: 14,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: widget.routeColor ?? colors.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: colors.surface, width: 2.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        if (widget.showMarkers && widget.points.length > 1 && isComplete)
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: widget.points.last,
+                width: 24,
+                height: 24,
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: colors.surface,
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.5),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1.5),
+                      ),
+                    ],
+                  ),
+                  child: const ClipOval(
+                    child: CustomPaint(
+                      size: Size(20, 20),
+                      painter: _CheckerboardPainter(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -382,4 +486,81 @@ class _CheckerboardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CheckerboardPainter oldDelegate) => false;
+}
+
+class _TrackedTileLayer extends StatefulWidget {
+  const _TrackedTileLayer({
+    required this.urlTemplate,
+    required this.tilesLoadedNotifier,
+  });
+
+  final String urlTemplate;
+  final ValueNotifier<bool> tilesLoadedNotifier;
+
+  @override
+  State<_TrackedTileLayer> createState() => _TrackedTileLayerState();
+}
+
+class _TrackedTileLayerState extends State<_TrackedTileLayer> {
+  final Set<TileCoordinates> _pendingTiles = <TileCoordinates>{};
+  bool _seenAnyTile = false;
+  bool _notifyScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resetTracking();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TrackedTileLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.urlTemplate != widget.urlTemplate) {
+      _resetTracking();
+    }
+  }
+
+  void _resetTracking() {
+    _pendingTiles.clear();
+    _seenAnyTile = false;
+    if (widget.tilesLoadedNotifier.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pendingTiles.isNotEmpty) {
+          widget.tilesLoadedNotifier.value = false;
+        }
+      });
+    }
+  }
+
+  void _scheduleNotify() {
+    if (_notifyScheduled) return;
+    _notifyScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _notifyScheduled = false;
+      if (!mounted) return;
+      final ready = _seenAnyTile && _pendingTiles.isEmpty;
+      if (widget.tilesLoadedNotifier.value != ready) {
+        widget.tilesLoadedNotifier.value = ready;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TileLayer(
+      urlTemplate: widget.urlTemplate,
+      tileProvider: NetworkTileProvider(),
+      userAgentPackageName: 'com.trailhead.mobile',
+      tileBuilder: (context, tileWidget, tile) {
+        _seenAnyTile = true;
+        if (tile.readyToDisplay || tile.loadError) {
+          _pendingTiles.remove(tile.coordinates);
+        } else {
+          _pendingTiles.add(tile.coordinates);
+        }
+        _scheduleNotify();
+        return tileWidget;
+      },
+    );
+  }
 }

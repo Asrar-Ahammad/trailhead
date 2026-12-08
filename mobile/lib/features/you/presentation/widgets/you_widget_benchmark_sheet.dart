@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
+import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
+import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/shared/widgets/form_bottom_sheet.dart';
 import 'package:trailhead_mobile/shared/widgets/form_sheet_number_field.dart';
 import '../../../stats/state_management/stats_bloc_edit_record.dart';
@@ -30,15 +34,32 @@ class BenchmarkSheet extends StatefulWidget {
 
 class _BenchmarkSheetState extends State<BenchmarkSheet> {
   static const _categories = ['1k', '1 mile', '5k', '10k', 'half', 'marathon'];
+  final _hours = TextEditingController(text: '0');
   final _minutes = TextEditingController(text: '22');
   final _seconds = TextEditingController(text: '30');
   String _category = '5k';
+  DateTime _achievedAt = DateTime.now();
 
   @override
   void dispose() {
+    _hours.dispose();
     _minutes.dispose();
     _seconds.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    context.read<HapticsCubit>().lightImpact();
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _achievedAt,
+      firstDate: DateTime(2000),
+      lastDate: now,
+    );
+    if (picked != null && mounted) {
+      setState(() => _achievedAt = picked);
+    }
   }
 
   Future<void> _save() async {
@@ -47,9 +68,12 @@ class _BenchmarkSheetState extends State<BenchmarkSheet> {
         _category,
         _minutes.text,
         _seconds.text,
+        hours: _hours.text,
+        achievedAt: _achievedAt,
       );
-      if (mounted && ModalRoute.of(context)?.isCurrent == true)
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         AppNavigator.pop(context);
+      }
     } catch (error) {
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         ScaffoldMessenger.of(
@@ -63,6 +87,9 @@ class _BenchmarkSheetState extends State<BenchmarkSheet> {
   Widget build(BuildContext context) {
     final colors = widget.colors;
     final saving = context.watch<RecordEditorBloc>().state;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selectedText = isDark ? colors.background : colors.textPrimary;
+
     return FormBottomSheet(
       colors: colors,
       title: 'LOG MANUAL RECORD',
@@ -83,7 +110,7 @@ class _BenchmarkSheetState extends State<BenchmarkSheet> {
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                   color: _category == category
-                      ? colors.surface
+                      ? selectedText
                       : colors.textPrimary,
                 ),
                 selected: _category == category,
@@ -105,12 +132,20 @@ class _BenchmarkSheetState extends State<BenchmarkSheet> {
           children: [
             Expanded(
               child: FormSheetNumberField(
+                label: 'HOURS',
+                controller: _hours,
+                colors: colors,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FormSheetNumberField(
                 label: 'MINUTES',
                 controller: _minutes,
                 colors: colors,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: FormSheetNumberField(
                 label: 'SECONDS',
@@ -119,6 +154,47 @@ class _BenchmarkSheetState extends State<BenchmarkSheet> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 20),
+        FormSheetSectionLabel('DATE ACHIEVED', colors: colors),
+        const SizedBox(height: 8),
+        Material(
+          color: colors.surfaceRaised,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: saving ? null : _pickDate,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: colors.border.withValues(alpha: 0.5)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    PhosphorIcons.calendarBlank,
+                    size: 18,
+                    color: colors.accent,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      DateFormat.yMMMd().format(_achievedAt),
+                      style: AppTextStyles.bodyMediumBold(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'CHANGE',
+                    style: AppTextStyles.label(color: colors.accent),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ],
     );

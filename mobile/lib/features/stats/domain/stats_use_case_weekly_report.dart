@@ -30,8 +30,13 @@ DateTime startOfIsoWeek(IsoWeek week) {
   );
 }
 
-/// 1-based week number within [date]'s month (1..5), starting from day 1.
-int monthWeekNumber(DateTime date) => ((date.day - 1) ~/ 7) + 1;
+/// 1-based Monday-to-Sunday calendar week number within [date]'s month (1..6).
+int monthWeekNumber(DateTime date) {
+  final firstDay = DateTime(date.year, date.month, 1);
+  final firstSundayDay = 1 + (DateTime.sunday - firstDay.weekday);
+  if (date.day <= firstSundayDay) return 1;
+  return ((date.day - firstSundayDay - 1) ~/ 7) + 2;
+}
 
 class WeeklyTotals {
   WeeklyTotals(List<WeeklyActivity> activities)

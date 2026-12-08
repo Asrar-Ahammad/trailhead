@@ -145,13 +145,17 @@ class _YouProgressCalendarState extends State<YouProgressCalendar> {
             decoration: BoxDecoration(
               color: hasRun
                   ? retroColors.accent.withValues(alpha: 0.2)
+                  : isFuture
+                  ? Colors.transparent
                   : retroColors.surfaceRaised,
               border: Border.all(
                 color: hasRun
                     ? retroColors.accent
-                    : (isToday
-                          ? retroColors.textSecondary
-                          : Colors.transparent),
+                    : isToday
+                    ? retroColors.textSecondary
+                    : isFuture
+                    ? retroColors.border.withValues(alpha: 0.35)
+                    : Colors.transparent,
                 width: isToday ? 2 : 1,
               ),
               borderRadius: BorderRadius.circular(100),
@@ -160,7 +164,11 @@ class _YouProgressCalendarState extends State<YouProgressCalendar> {
               child: Text(
                 day.toString(),
                 style: AppTextStyles.bodyMediumBold(
-                  color: hasRun ? retroColors.accent : retroColors.textPrimary,
+                  color: hasRun
+                      ? retroColors.accent
+                      : isFuture
+                      ? retroColors.textDisabled
+                      : retroColors.textPrimary,
                 ),
               ),
             ),

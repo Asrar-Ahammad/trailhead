@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,6 +17,16 @@ sealed class ShareActivityEvent {
 final class SharePhotoChanged extends ShareActivityEvent {
   const SharePhotoChanged(this.photo);
   final File? photo;
+}
+
+final class ShareMapBackgroundSelected extends ShareActivityEvent {
+  const ShareMapBackgroundSelected(this.enabled);
+  final bool enabled;
+}
+
+final class ShareMapThemeChanged extends ShareActivityEvent {
+  const ShareMapThemeChanged(this.theme);
+  final ShareMapTheme theme;
 }
 
 final class ShareAspectRatioChanged extends ShareActivityEvent {
@@ -94,6 +105,9 @@ final class ShareErrorCleared extends ShareActivityEvent {
 final class ShareActivityState {
   const ShareActivityState({
     this.backgroundPhoto,
+    this.photoLuminance,
+    this.useMapBackground = false,
+    this.mapTheme = ShareMapTheme.dark,
     this.aspectRatio = ShareAspectRatio.square,
     this.alignment = Alignment.bottomCenter,
     this.routeColor = const Color(0xFFFF5A3C),
@@ -110,6 +124,9 @@ final class ShareActivityState {
   });
 
   final File? backgroundPhoto;
+  final double? photoLuminance;
+  final bool useMapBackground;
+  final ShareMapTheme mapTheme;
   final ShareAspectRatio aspectRatio;
   final Alignment alignment;
   final Color routeColor;
@@ -127,6 +144,10 @@ final class ShareActivityState {
   ShareActivityState copyWith({
     File? backgroundPhoto,
     bool clearPhoto = false,
+    double? photoLuminance,
+    bool clearLuminance = false,
+    bool? useMapBackground,
+    ShareMapTheme? mapTheme,
     ShareAspectRatio? aspectRatio,
     Alignment? alignment,
     Color? routeColor,
@@ -146,6 +167,11 @@ final class ShareActivityState {
       backgroundPhoto: clearPhoto
           ? null
           : (backgroundPhoto ?? this.backgroundPhoto),
+      photoLuminance: clearLuminance
+          ? null
+          : (photoLuminance ?? this.photoLuminance),
+      useMapBackground: useMapBackground ?? this.useMapBackground,
+      mapTheme: mapTheme ?? this.mapTheme,
       aspectRatio: aspectRatio ?? this.aspectRatio,
       alignment: alignment ?? this.alignment,
       routeColor: routeColor ?? this.routeColor,
@@ -167,6 +193,17 @@ final class ShareActivityState {
 class ShareActivityBloc extends Bloc<ShareActivityEvent, ShareActivityState> {
   ShareActivityBloc(this._repository) : super(const ShareActivityState()) {
     on<SharePhotoChanged>(_onPhotoChanged);
+    on<ShareMapBackgroundSelected>(
+      (e, emit) => emit(
+        state.copyWith(
+          useMapBackground: e.enabled,
+          clearPhoto: e.enabled,
+        ),
+      ),
+    );
+    on<ShareMapThemeChanged>(
+      (e, emit) => emit(state.copyWith(mapTheme: e.theme)),
+    );
     on<ShareAspectRatioChanged>(
       (e, emit) => emit(state.copyWith(aspectRatio: e.aspectRatio)),
     );
@@ -224,16 +261,60 @@ class ShareActivityBloc extends Bloc<ShareActivityEvent, ShareActivityState> {
 
   final ShareActivityRepository _repository;
 
-  void _onPhotoChanged(
+  Future<void> _onPhotoChanged(
     SharePhotoChanged event,
     Emitter<ShareActivityState> emit,
-  ) {
+  ) async {
+    final photo = event.photo;
+    if (photo == null) {
+      emit(
+        state.copyWith(
+          clearPhoto: true,
+          clearLuminance: true,
+        ),
+      );
+      return;
+    }
     emit(
       state.copyWith(
-        backgroundPhoto: event.photo,
-        clearPhoto: event.photo == null,
+        backgroundPhoto: photo,
+        clearLuminance: true,
+        useMapBackground: false,
       ),
     );
+    final luminance = await _estimatePhotoLuminance(photo);
+    if (state.backgroundPhoto?.path == photo.path && luminance != null) {
+      emit(state.copyWith(photoLuminance: luminance));
+    }
+  }
+
+  static Future<double?> _estimatePhotoLuminance(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 24,
+        targetHeight: 24,
+      );
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      codec.dispose();
+      if (data == null) return null;
+      var sum = 0.0;
+      final len = data.lengthInBytes;
+      for (var i = 0; i + 3 < len; i += 4) {
+        final r = data.getUint8(i) / 255.0;
+        final g = data.getUint8(i + 1) / 255.0;
+        final b = data.getUint8(i + 2) / 255.0;
+        sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      final pixels = len ~/ 4;
+      return pixels > 0 ? sum / pixels : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _onExportRequested(

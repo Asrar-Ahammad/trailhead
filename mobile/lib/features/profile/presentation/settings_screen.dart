@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/features/ai/presentation/ai_panel_configuration.dart';
 import 'package:trailhead_mobile/features/data_management/presentation/data_management_panel_backups.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:trailhead_mobile/features/shoes/presentation/shoe_management_screen.dart';
+import 'package:trailhead_mobile/services/update_service.dart';
 import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cubit.dart';
@@ -19,9 +21,11 @@ import 'package:trailhead_mobile/shared/state_management/global/profile_cubit_ph
 import 'package:trailhead_mobile/shared/state_management/global/theme_mode_cubit.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
+import 'package:trailhead_mobile/widgets/update_dialog.dart';
 
 import '../domain/profile_repository_settings.dart';
 import '../state_management/profile_bloc_settings.dart';
+import 'widgets/profile_widget_dob_picker.dart';
 import 'widgets/profile_widget_settings_primitives.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -42,6 +46,50 @@ class _SettingsContent extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<_SettingsContent> {
+  final UpdateService _updateService = UpdateService();
+  bool _isCheckingUpdate = false;
+  String? _appVersion;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() => _appVersion = info.version);
+    } catch (_) {}
+  }
+
+  Future<void> _checkForUpdatesManually() async {
+    if (_isCheckingUpdate) return;
+    context.read<HapticsCubit>().lightImpact();
+    setState(() => _isCheckingUpdate = true);
+
+    final result = await _updateService.checkForUpdateManual();
+    if (!mounted) return;
+    setState(() => _isCheckingUpdate = false);
+
+    switch (result.status) {
+      case UpdateCheckStatus.updateAvailable:
+        final info = result.info;
+        if (info == null) return;
+        await UpdateDialog.show(
+          context,
+          info: info,
+          updateService: _updateService,
+          onLater: () => _updateService.skipVersion(info.version),
+        );
+      case UpdateCheckStatus.upToDate:
+        _showMessage("You're on the latest version.");
+      case UpdateCheckStatus.unavailable:
+        _showMessage("Couldn't check for updates. Check your connection.");
+    }
+  }
+
   ProfileSettings get _settings => context.read<ProfileBloc>().state.settings;
 
   void _edit(ProfileSetting setting, Object? value) {
@@ -191,40 +239,9 @@ class _SettingsScreenState extends State<_SettingsContent> {
 
   Future<void> _updateDob() async {
     context.read<HapticsCubit>().lightImpact();
-    final colors = Theme.of(context).extension<AppColors>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final storedDate = _settings.birthDate;
-    final now = DateTime.now();
-    final initialDate =
-        storedDate != null &&
-            !storedDate.isBefore(DateTime(1900)) &&
-            !storedDate.isAfter(now)
-        ? storedDate
-        : DateTime(1990);
-    final picked = await showDatePicker(
+    final picked = await showDialog<DateTime>(
       context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
-      builder: (context, child) {
-        final scheme = isDark
-            ? ColorScheme.dark(
-                primary: colors.accent,
-                onPrimary: colors.background,
-                surface: colors.surface,
-                onSurface: colors.textPrimary,
-              )
-            : ColorScheme.light(
-                primary: colors.accent,
-                onPrimary: colors.background,
-                surface: colors.surface,
-                onSurface: colors.textPrimary,
-              );
-        return Theme(
-          data: Theme.of(context).copyWith(colorScheme: scheme),
-          child: child!,
-        );
-      },
+      builder: (_) => ProfileDobPickerDialog(initialDate: _settings.birthDate),
     );
 
     if (mounted && picked != null) _edit(ProfileSetting.birthDate, picked);
@@ -456,10 +473,15 @@ class _SettingsScreenState extends State<_SettingsContent> {
                     colors: colors,
                   ),
                   _buildPreferencesGroup(colors, themeMode),
+                  SettingsSectionHeader(
+                    title: 'UPDATES',
+                    colors: colors,
+                  ),
+                  _buildUpdatesGroup(colors),
                   const SizedBox(height: 28),
                   Center(
                     child: Text(
-                      'TRAILHEAD // v1.2.0',
+                      'TRAILHEAD // v${_appVersion ?? '1.3.1'}',
                       style: AppTextStyles.labelCaps(
                         color: colors.textSecondary.withValues(alpha: 0.6),
                       ),
@@ -654,14 +676,14 @@ class _SettingsScreenState extends State<_SettingsContent> {
           onTap: _updateDob,
         ),
         SettingsRowTile(
-          icon: PhosphorIcons.genderIntersex,
+          icon: PhosphorIcons.person,
           title: 'Gender',
           subtitle: settings.gender ?? 'Not set',
           colors: colors,
           onTap: _updateGender,
         ),
         SettingsRowTile(
-          icon: PhosphorIcons.scales,
+          icon: PhosphorIcons.barbell,
           title: 'Body Weight',
           subtitle: settings.weight != null
               ? '${settings.weight!.toStringAsFixed(1)} kg'
@@ -771,6 +793,34 @@ class _SettingsScreenState extends State<_SettingsContent> {
           subtitle: '${settings.restDays} days/month',
           colors: colors,
           onTap: _updateRestDays,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildUpdatesGroup(AppColors colors) {
+    return SettingsCardGroup(
+      colors: colors,
+      children: [
+        SettingsRowTile(
+          icon: PhosphorIcons.cloudArrowDown,
+          title: 'Check for updates',
+          subtitle: _isCheckingUpdate
+              ? 'Checking GitHub Releases…'
+              : 'Download and install the latest release.',
+          colors: colors,
+          showCaret: !_isCheckingUpdate,
+          trailing: _isCheckingUpdate
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colors.accent,
+                  ),
+                )
+              : null,
+          onTap: _isCheckingUpdate ? null : _checkForUpdatesManually,
         ),
       ],
     );

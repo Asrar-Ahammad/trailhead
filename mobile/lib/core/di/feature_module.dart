@@ -198,7 +198,10 @@ class FeatureModule {
 
   static void _registerStats(GetIt getIt) {
     getIt.registerLazySingleton<StatsRecordsCubit>(
-      () => StatsRecordsCubit(getIt<PersonalRecordsRepository>().watchRecords),
+      () => StatsRecordsCubit(
+        getIt<PersonalRecordsRepository>().watchRecords,
+        recompute: getIt<PersonalRecordsRepository>().recomputeBestEfforts,
+      ),
       dispose: (cubit) => cubit.close(),
     );
     getIt.registerFactory<RecordEditorBloc>(() => RecordEditorBloc(getIt()));
@@ -298,7 +301,7 @@ class FeatureModule {
 
   static void _registerShoes(GetIt getIt) {
     getIt.registerLazySingleton<ShoesRepository>(
-      () => ShoesRepositoryImplementation(getIt()),
+      () => ShoesRepositoryImplementation(getIt(), getIt()),
     );
     getIt.registerLazySingleton<ShoeActivityRepository>(
       () => ShoeActivityRepository(getIt()),

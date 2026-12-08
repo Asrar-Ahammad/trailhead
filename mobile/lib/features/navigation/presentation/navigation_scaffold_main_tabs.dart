@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -21,8 +20,8 @@ import 'package:trailhead_mobile/features/home/presentation/home_screen.dart';
 import 'package:trailhead_mobile/features/you/presentation/you_screen.dart';
 import '../domain/navigation_entity_main_tab.dart';
 import '../domain/navigation_use_case_confirm_exit.dart';
+import 'navigation_widget_bottom_bar.dart';
 import 'navigation_widget_exit_toast.dart';
-import 'navigation_widget_main_tab_bar.dart';
 
 class MainScaffold extends StatefulWidget {
   const MainScaffold({super.key});
@@ -171,10 +170,8 @@ class _MainScaffoldState extends State<MainScaffold>
     final profilePhotoPath = context.watch<ProfilePhotoCubit>().state;
     final youState = context.watch<YouBloc>().state;
     final showHomeFab = tab == MainTab.home;
-    final showYouImportFab =
-        tab == MainTab.you &&
-        youState.tabIndex == 0 &&
-        youState.selected.isEmpty;
+    final isYouActivities = tab == MainTab.you && youState.tabIndex == 0;
+    final showYouImportFab = isYouActivities && youState.selected.isEmpty;
     final showActionFab = showHomeFab || showYouImportFab;
     final retroColors = Theme.of(context).extension<AppColors>()!;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
@@ -240,10 +237,7 @@ class _MainScaffoldState extends State<MainScaffold>
                     child: Transform.scale(
                       scale: scale,
                       alignment: Alignment.bottomCenter,
-                      child: Opacity(
-                        opacity: opacity,
-                        child: child,
-                      ),
+                      child: Opacity(opacity: opacity, child: child),
                     ),
                   );
                 },
@@ -257,95 +251,42 @@ class _MainScaffoldState extends State<MainScaffold>
                         colors: [
                           (_isAtBottom || tab == MainTab.record)
                               ? Colors.transparent
-                              : Colors.black.withValues(
-                                  alpha: gradientOpacity,
-                                ),
+                              : Colors.black.withValues(alpha: gradientOpacity),
                           Colors.transparent,
                         ],
                       ),
                     ),
                     child: SafeArea(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                        child: Center(
-                          heightFactor: 1.0,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.center,
-                            child: SizedBox(
-                              height: 60,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: BackdropFilter(
-                                  filter: ImageFilter.blur(
-                                    sigmaX: 20.0,
-                                    sigmaY: 20.0,
-                                  ),
-                                  child: Container(
-                                    height: 60,
-                                    decoration: BoxDecoration(
-                                      color: retroColors.surfaceRaised
-                                          .withValues(
-                                            alpha: isDarkMode ? 0.90 : 0.94,
-                                          ),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: retroColors.border.withValues(
-                                          alpha: isDarkMode ? 0.65 : 0.85,
-                                        ),
-                                        width: 1,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: isDarkMode ? 0.35 : 0.14,
-                                          ),
-                                          blurRadius: 20,
-                                          offset: const Offset(0, 8),
-                                        ),
-                                      ],
-                                    ),
-                                    child: NavigationTabBar(
-                                      selectedTab: tab,
-                                      colors: retroColors,
-                                      youAvatarPath: profilePhotoPath,
-                                      onTap: _selectTab,
-                                    ),
-                                  ),
-                                ),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        child: NavigationBottomBar(
+                          selectedTab: tab,
+                          isYouActivities: isYouActivities,
+                          colors: retroColors,
+                          youAvatarPath: profilePhotoPath,
+                          onTabSelected: _selectTab,
+                          actionVisible: showActionFab,
+                          actionBusy: showYouImportFab && youState.importing,
+                          actionIcon: showYouImportFab
+                              ? PhosphorIcons.downloadFill
+                              : PhosphorIcons.sparkleFill,
+                          actionTooltip: showYouImportFab
+                              ? 'Import GPX activity files'
+                              : 'AI Coach',
+                          onActionTap: () {
+                            if (showYouImportFab) {
+                              _pickAndImportGpxFiles(context);
+                              return;
+                            }
+                            context.read<HapticsCubit>().mediumImpact();
+                            context.read<AudioCubit>().playButtonTap();
+                            AppNavigator.push(
+                              context,
+                              AppNavigator.materialPageRoute(
+                                builder: (_) => const ChatScreen(),
                               ),
-                              _SpringNavActionFab(
-                                visible: showActionFab,
-                                busy: showYouImportFab && youState.importing,
-                                colors: retroColors,
-                                icon: showYouImportFab
-                                    ? PhosphorIcons.uploadFill
-                                    : PhosphorIcons.sparkleFill,
-                                tooltip: showYouImportFab
-                                    ? 'Import GPX activity files'
-                                    : 'AI Coach',
-                                onTap: () {
-                                  if (showYouImportFab) {
-                                    _pickAndImportGpxFiles(context);
-                                    return;
-                                  }
-                                  context.read<HapticsCubit>().mediumImpact();
-                                  context.read<AudioCubit>().playButtonTap();
-                                  AppNavigator.push(
-                                    context,
-                                    AppNavigator.materialPageRoute(
-                                      builder: (_) => const ChatScreen(),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                              ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -354,145 +295,6 @@ class _MainScaffoldState extends State<MainScaffold>
               ),
             );
           }(),
-        ),
-      ),
-    );
-  }
-}
-
-class _SpringNavActionFab extends StatefulWidget {
-  const _SpringNavActionFab({
-    required this.visible,
-    required this.colors,
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.busy = false,
-  });
-
-  final bool visible;
-  final AppColors colors;
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-  final bool busy;
-
-  @override
-  State<_SpringNavActionFab> createState() => _SpringNavActionFabState();
-}
-
-class _SpringNavActionFabState extends State<_SpringNavActionFab>
-    with SingleTickerProviderStateMixin {
-  static final _spring = SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 438.0,
-    ratio: 1.0,
-  );
-
-  late final AnimationController _controller;
-  bool _pressed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController.unbounded(
-      vsync: this,
-      value: widget.visible ? 1.0 : 0.0,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _SpringNavActionFab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.visible != widget.visible) {
-      final target = widget.visible ? 1.0 : 0.0;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _controller.animateTo(
-          target,
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-        );
-      } else {
-        _controller.animateWith(
-          SpringSimulation(
-            _spring,
-            _controller.value,
-            target,
-            _controller.velocity,
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final t = _controller.value.clamp(0.0, 1.0);
-        if (t <= 0.001) return const SizedBox.shrink();
-        return ClipRect(
-          child: Align(
-            alignment: Alignment.centerRight,
-            widthFactor: t,
-            heightFactor: 1.0,
-            child: Opacity(
-              opacity: t,
-              child: Transform.scale(
-                scale: reduceMotion ? 1.0 : (0.7 + 0.3 * t),
-                child: child,
-              ),
-            ),
-          ),
-        );
-      },
-      child: Padding(
-        padding: const EdgeInsets.only(left: 12),
-        child: Tooltip(
-          message: widget.tooltip,
-          child: GestureDetector(
-            onTapDown: widget.busy ? null : (_) => setState(() => _pressed = true),
-            onTapUp: widget.busy ? null : (_) => setState(() => _pressed = false),
-            onTapCancel: widget.busy ? null : () => setState(() => _pressed = false),
-            onTap: widget.busy ? null : widget.onTap,
-            child: AnimatedScale(
-              scale: (_pressed && !reduceMotion) ? 0.92 : 1.0,
-              duration: const Duration(milliseconds: 100),
-              curve: Curves.easeOut,
-              child: Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: widget.colors.accent,
-                  shape: BoxShape.circle,
-                ),
-                child: widget.busy
-                    ? Center(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            color: widget.colors.background,
-                            strokeWidth: 2.5,
-                          ),
-                        ),
-                      )
-                    : Icon(
-                        widget.icon,
-                        color: widget.colors.background,
-                        size: 24,
-                      ),
-              ),
-            ),
-          ),
         ),
       ),
     );

@@ -37,6 +37,13 @@ class ShoeService {
 
   Future<void> deleteShoe(int id) => repository.delete(id);
 
+  Future<void> updateLimit(ShoeGear shoe, double limitKm) {
+    if (!limitKm.isFinite || limitKm <= 0) {
+      throw const FormatException('Enter a positive distance limit.');
+    }
+    return repository.updateLimit(shoe, limitKm);
+  }
+
   Future<void> updatePhoto(int id, String sourcePath) async {
     final path = await preparePhoto(sourcePath);
     if (path == null) throw StateError('Could not process image');

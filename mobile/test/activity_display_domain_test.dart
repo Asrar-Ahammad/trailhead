@@ -5,13 +5,13 @@ import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_c
 import 'package:trailhead_mobile/features/run_tracking/domain/route_elevation_sampler.dart';
 
 void main() {
-  test('records elevation at the first fix and every 200 metres', () {
+  test('records elevation at the first fix and every 5 metres', () {
     final sampler = RouteElevationSampler();
     expect(sampler.sample(0, 10), 10);
-    expect(sampler.sample(40, 75), isNull);
-    expect(sampler.sample(200, 14), 14);
-    expect(sampler.sample(350, 100), isNull);
-    expect(sampler.sample(400, 13), 13);
+    expect(sampler.sample(3, 75), isNull);
+    expect(sampler.sample(5, 14), 14);
+    expect(sampler.sample(8, 100), isNull);
+    expect(sampler.sample(10, 13), 13);
     expect(sampler.gain, 4);
   });
 
