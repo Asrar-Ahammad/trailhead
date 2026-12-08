@@ -380,13 +380,15 @@ class _ParallaxHeroMap extends StatelessWidget {
             height: currentHeight,
             width: double.infinity,
             child: DecoratedBox(
-              decoration: BoxDecoration(color: colors.surfaceRaised),
+              decoration: BoxDecoration(color: colors.background),
               child: ClipRect(
                 child: Stack(
-                  fit: StackFit.expand,
                   children: [
-                    Transform.translate(
-                      offset: Offset(0, -parallaxOffset),
+                    Positioned(
+                      top: -parallaxOffset,
+                      left: 0,
+                      right: 0,
+                      height: offset < 0 ? currentHeight : baseMapHeight,
                       child: Transform.scale(
                         scale: stretchScale,
                         alignment: Alignment.topCenter,
