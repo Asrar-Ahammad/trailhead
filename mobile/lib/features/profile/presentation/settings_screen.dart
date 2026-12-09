@@ -482,7 +482,7 @@ class _SettingsScreenState extends State<_SettingsContent> {
                   const SizedBox(height: 28),
                   Center(
                     child: Text(
-                      'TRAILHEAD // v${_appVersion ?? '1.3.1'}',
+                      'TRAILHEAD // v${_appVersion ?? '1.3.2'}',
                       style: AppTextStyles.labelCaps(
                         color: colors.textSecondary.withValues(alpha: 0.6),
                       ),
