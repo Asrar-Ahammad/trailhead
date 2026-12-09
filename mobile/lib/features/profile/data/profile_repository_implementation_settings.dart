@@ -19,6 +19,8 @@ class ProfileSettingsPreferences implements ProfileSettingsRepository {
       ),
       audioCues: preferences.getBool('audio_cues_enabled') ?? true,
       cueFrequency: frequency == 0.5 ? 0.5 : 1.0,
+      backgroundStepTracking:
+          preferences.getBool('background_step_tracking_enabled') ?? true,
     );
   }
 
@@ -52,6 +54,10 @@ class ProfileSettingsPreferences implements ProfileSettingsRepository {
       ProfileSetting.cueFrequency => preferences.setDouble(
         'audio_cue_frequency',
         value as double,
+      ),
+      ProfileSetting.backgroundStepTracking => preferences.setBool(
+        'background_step_tracking_enabled',
+        value as bool,
       ),
       ProfileSetting.restDays => _saveRestDays(value as int, updatedAt!),
     };

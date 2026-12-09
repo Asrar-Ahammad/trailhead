@@ -7,6 +7,8 @@ import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_fe
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 
+import 'you_widget_pill_switch.dart';
+
 enum _VolumeMetric { distance, duration }
 
 /// Interactive 12-week volume bar chart with Distance/Time toggle,
@@ -174,8 +176,9 @@ class _YouProgressVolumeChartState extends State<YouProgressVolumeChart> {
                         if (value == meta.max || value == meta.min || value == 0) {
                           return const SizedBox.shrink();
                         }
+                        final unit = RunFormatUtils.getUnitString(widget.useMiles);
                         final label = _metric == _VolumeMetric.distance
-                            ? value.toStringAsFixed(0)
+                            ? '${value.toStringAsFixed(0)}$unit'
                             : '${value.round()}m';
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
@@ -250,50 +253,16 @@ class _MetricToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final selectedText = isDark ? colors.background : colors.textPrimary;
-
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: colors.surfaceRaised,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.border.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _pill('DIST', _VolumeMetric.distance, selectedText),
-          _pill('TIME', _VolumeMetric.duration, selectedText),
-        ],
-      ),
-    );
-  }
-
-  Widget _pill(String label, _VolumeMetric option, Color selectedText) {
-    final active = metric == option;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => onChanged(option),
-        child: AnimatedContainer(
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: active ? colors.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            label,
-            style: AppTextStyles.label(
-              color: active ? selectedText : colors.textSecondary,
-            ).copyWith(fontSize: 11),
-          ),
-        ),
-      ),
+    return YouPillSwitch<_VolumeMetric>(
+      value: metric,
+      colors: colors,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      fontSize: 10.5,
+      options: const [
+        YouPillOption(value: _VolumeMetric.distance, label: 'DIST'),
+        YouPillOption(value: _VolumeMetric.duration, label: 'TIME'),
+      ],
+      onChanged: onChanged,
     );
   }
 }

@@ -121,6 +121,36 @@ void main() {
       expect(records.where((r) => r.category == '1k'), isEmpty);
       expect(records.where((r) => r.category == 'longest_run').length, 1);
     });
+
+    test('uses peak point elevation for max_elevation when available', () {
+      final t = DateTime(2026, 12, 8, 7, 0);
+      final run = _completedRun(
+        id: 'run-elev',
+        start: t,
+        distanceM: 1000,
+        durationS: 360,
+        elevationGainM: 15,
+      );
+      final pts = _straightTrack(
+        runId: 'run-elev',
+        start: t,
+        count: 3,
+        metersPerStep: 100,
+        secondsPerStep: 30,
+      );
+      pts[0].elevation = 510;
+      pts[1].elevation = 548;
+      pts[2].elevation = 525;
+
+      final records = computeAllBestEfforts(
+        runs: [run],
+        pointsByRunId: {'run-elev': pts},
+      );
+
+      final maxElev = records.where((r) => r.category == 'max_elevation').toList();
+      expect(maxElev.length, 1);
+      expect(maxElev.first.value, 548);
+    });
   });
 
   group('parseRecordTime', () {

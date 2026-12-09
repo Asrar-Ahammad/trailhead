@@ -4,6 +4,7 @@ typedef WeeklySummary = ({
   double distanceKm,
   int runCount,
   int streakDays,
+  bool streakAtRisk,
   List<double> chartData,
 });
 
@@ -11,14 +12,15 @@ WeeklySummary calculateWeeklySummary(
   List<GoalActivity> allRuns, {
   required DateTime now,
   required int restDaysLimit,
-  required String dailyMetric,
-  required double dailyTarget,
+  String dailyMetric = 'steps',
+  double dailyTarget = 0,
 }) {
   if (allRuns.isEmpty) {
     return (
       distanceKm: 0.0,
       runCount: 0,
       streakDays: 0,
+      streakAtRisk: false,
       chartData: List.filled(7, 0.0),
     );
   }
@@ -41,32 +43,18 @@ WeeklySummary calculateWeeklySummary(
     }
   }
 
-  final Map<DateTime, double> dailyAggregates = {};
+  final runDays = <DateTime>{};
   for (final run in allRuns) {
     if (run.startedAt != null) {
-      final date = run.startedAt!.copyWith(
-        hour: 0,
-        minute: 0,
-        second: 0,
-        millisecond: 0,
-        microsecond: 0,
+      runDays.add(
+        run.startedAt!.copyWith(
+          hour: 0,
+          minute: 0,
+          second: 0,
+          millisecond: 0,
+          microsecond: 0,
+        ),
       );
-      double value = 0.0;
-      if (dailyMetric == 'steps') {
-        value = run.steps.toDouble();
-      } else if (dailyMetric == 'distance') {
-        value = run.distanceMeters / 1000.0;
-      } else if (dailyMetric == 'duration') {
-        value = run.durationSeconds / 60.0;
-      }
-      dailyAggregates[date] = (dailyAggregates[date] ?? 0.0) + value;
-    }
-  }
-
-  final runDays = <DateTime>{};
-  for (final entry in dailyAggregates.entries) {
-    if (entry.value >= dailyTarget) {
-      runDays.add(entry.key);
     }
   }
 
@@ -117,16 +105,22 @@ WeeklySummary calculateWeeklySummary(
     restDaysRemaining = restDaysLimit;
   }
 
+  bool streakAtRisk = false;
   if (prevDate != null) {
     final finalDiff = currentDate.difference(prevDate).inDays;
-    if (finalDiff > 1) {
+    if (finalDiff == 0) {
+      streakAtRisk = false;
+    } else if (finalDiff == 1) {
+      streakAtRisk = currentCount > 0 && restDaysRemaining == 0;
+    } else {
       final missedDays = finalDiff - 1;
       if (missedDays > restDaysRemaining) {
         currentCount = 0;
       } else {
-        // Streak is still alive but we haven't run today, so add the rest days to the streak
+        // Streak is still alive via available rest days.
         restDaysRemaining -= missedDays;
         currentCount += missedDays;
+        streakAtRisk = currentCount > 0 && restDaysRemaining == 0;
       }
     }
   } else {
@@ -137,6 +131,7 @@ WeeklySummary calculateWeeklySummary(
     distanceKm: totalDistance,
     runCount: runCount,
     streakDays: currentCount,
+    streakAtRisk: streakAtRisk,
     chartData: chartData,
   );
 }

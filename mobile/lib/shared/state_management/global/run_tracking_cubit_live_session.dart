@@ -694,6 +694,14 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     });
   }
 
+  Future<void> _stopStepStream() async {
+    final sub = _stepSubscription;
+    _stepSubscription = null;
+    if (sub != null) {
+      await sub.cancel();
+    }
+  }
+
   Future<void> _ensureStepStream({bool requestPermission = false}) async {
     if (requestPermission && !state.stepsAvailable && _stepSubscription != null) {
       await _stepSubscription?.cancel();
@@ -954,9 +962,27 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   String? _backgroundMode;
   Future<void> _serviceChanges = Future.value();
 
+  bool get _backgroundStepTrackingEnabled =>
+      _preferences.getBool('background_step_tracking_enabled') ?? true;
+
+  void setBackgroundStepTrackingEnabled(bool enabled) {
+    if (isClosed) return;
+    if (enabled) {
+      unawaited(_ensureStepStream());
+    } else if (state.clientRunId == null &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      unawaited(_stopStepStream());
+    }
+    unawaited(_syncBackgroundService());
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
-    if (lifecycle == AppLifecycleState.resumed) unawaited(_ensureStepStream());
+    if (lifecycle == AppLifecycleState.resumed) {
+      unawaited(_ensureStepStream());
+    } else if (state.clientRunId == null && !_backgroundStepTrackingEnabled) {
+      unawaited(_stopStepStream());
+    }
     unawaited(_syncBackgroundService());
   }
 
@@ -970,7 +996,11 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
                 lifecycle == AppLifecycleState.resumed ||
                 lifecycle == AppLifecycleState.detached
             ? null
-            : tracking ? 'workout' : _stepSubscription != null ? 'steps' : null;
+            : tracking
+                ? 'workout'
+                : (_backgroundStepTrackingEnabled && _stepSubscription != null)
+                    ? 'steps'
+                    : null;
         final running = await FlutterForegroundTask.isRunningService;
         if (running && mode != null && mode == _backgroundMode) return;
         if (running) await FlutterForegroundTask.stopService();

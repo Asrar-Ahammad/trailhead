@@ -5,10 +5,12 @@ class UpdateProfileSettings {
     this.repository, {
     DateTime Function()? clock,
     required this.notifyCueFrequency,
+    this.notifyBackgroundStepTracking,
   }) : clock = clock ?? DateTime.now;
   final ProfileSettingsRepository repository;
   final DateTime Function() clock;
   final void Function(double) notifyCueFrequency;
+  final void Function(bool)? notifyBackgroundStepTracking;
 
   Future<void> call(ProfileSetting setting, Object? input) async {
     final now = clock();
@@ -41,6 +43,10 @@ class UpdateProfileSettings {
         final value = input as double;
         await repository.write(setting, value);
         notifyCueFrequency(value);
+      case ProfileSetting.backgroundStepTracking:
+        final enabled = input as bool;
+        await repository.write(setting, enabled);
+        notifyBackgroundStepTracking?.call(enabled);
       case ProfileSetting.birthDate:
       case ProfileSetting.gender:
       case ProfileSetting.audioCues:

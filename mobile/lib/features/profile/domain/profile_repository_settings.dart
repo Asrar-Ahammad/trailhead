@@ -6,6 +6,7 @@ enum ProfileSetting {
   restDays,
   audioCues,
   cueFrequency,
+  backgroundStepTracking,
 }
 
 typedef ProfileSettings = ({
@@ -17,6 +18,7 @@ typedef ProfileSettings = ({
   DateTime? lastRestDaysUpdate,
   bool audioCues,
   double cueFrequency,
+  bool backgroundStepTracking,
 });
 
 abstract interface class ProfileSettingsRepository {

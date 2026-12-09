@@ -65,55 +65,17 @@ class HomeWeeklySummary extends StatelessWidget {
                   ),
                 ),
               ),
-              if (summary.streakDays > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        PhosphorIcons.flameFill,
-                        color: colors.accent,
-                        size: 13,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          '${summary.streakDays} DAY STREAK',
-                          style: AppTextStyles.labelCaps(
-                            color: colors.accent,
-                          ).copyWith(fontSize: 11),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceRaised,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'WEEK TO DATE',
-                    style: AppTextStyles.labelCaps(
-                      color: colors.textSecondary,
-                    ).copyWith(fontSize: 10),
-                  ),
-                ),
+              _StreakBadge(
+                streakDays: summary.streakDays,
+                atRisk: summary.streakAtRisk,
+                colors: colors,
+              ),
             ],
           ),
+          if (summary.streakAtRisk) ...[
+            const SizedBox(height: 10),
+            _StreakWarningBanner(colors: colors),
+          ],
           const SizedBox(height: 18),
 
           Row(
@@ -310,6 +272,88 @@ class HomeWeeklySummary extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _StreakBadge extends StatelessWidget {
+  const _StreakBadge({
+    required this.streakDays,
+    required this.atRisk,
+    required this.colors,
+  });
+
+  final int streakDays;
+  final bool atRisk;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = streakDays > 0;
+    final tint = atRisk
+        ? colors.warning
+        : active
+            ? colors.accent
+            : colors.textSecondary;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: active ? tint.withValues(alpha: 0.14) : colors.surfaceRaised,
+        borderRadius: BorderRadius.circular(12),
+        border: atRisk
+            ? Border.all(color: colors.warning.withValues(alpha: 0.4))
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            active ? PhosphorIcons.flameFill : PhosphorIcons.flame,
+            color: tint,
+            size: 13,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              '$streakDays DAY STREAK',
+              style: AppTextStyles.labelCaps(color: tint).copyWith(fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StreakWarningBanner extends StatelessWidget {
+  const _StreakWarningBanner({required this.colors});
+
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(PhosphorIcons.warningCircle, color: colors.warning, size: 14),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'No rest days left — log an activity today or streak resets tomorrow.',
+              style: AppTextStyles.bodyMedium(
+                color: colors.warning,
+              ).copyWith(fontSize: 11.5),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

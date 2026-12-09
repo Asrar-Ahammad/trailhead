@@ -419,7 +419,8 @@ class _SettingsScreenState extends State<_SettingsContent> {
           _showMessage('Body weight cleared (Not set).');
         }
         if (state.updated == ProfileSetting.audioCues ||
-            state.updated == ProfileSetting.cueFrequency) {
+            state.updated == ProfileSetting.cueFrequency ||
+            state.updated == ProfileSetting.backgroundStepTracking) {
           context.read<AudioCubit>().playToggleSwitch();
         }
       },
@@ -786,6 +787,17 @@ class _SettingsScreenState extends State<_SettingsContent> {
               ],
             ),
           ),
+        ),
+        SettingsSwitchTile(
+          icon: PhosphorIcons.footprints,
+          title: 'Background Step Tracking',
+          subtitle: 'Track steps and show notification when app is closed.',
+          value: settings.backgroundStepTracking,
+          onChanged: (value) {
+            context.read<HapticsCubit>().lightImpact();
+            _edit(ProfileSetting.backgroundStepTracking, value);
+          },
+          colors: colors,
         ),
         SettingsRowTile(
           icon: PhosphorIcons.calendarCheck,

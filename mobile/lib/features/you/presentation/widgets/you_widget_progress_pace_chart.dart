@@ -103,7 +103,7 @@ class YouProgressPaceChart extends StatelessWidget {
             )
           else
             SizedBox(
-              height: 170,
+              height: 190,
               child: _buildLineChart(
                 context,
                 colors,
@@ -135,8 +135,12 @@ class YouProgressPaceChart extends StatelessWidget {
     }
     final pad = ((maxY - minY) * 0.2).clamp(15.0, 90.0);
 
+    final visibleIndices = _visibleXIndices(points.length);
+
     return LineChart(
       LineChartData(
+        minX: 0,
+        maxX: (points.length - 1).toDouble(),
         minY: (minY - pad).clamp(60.0, double.infinity),
         maxY: maxY + pad,
         gridData: FlGridData(
@@ -153,11 +157,47 @@ class YouProgressPaceChart extends StatelessWidget {
           topTitles: const AxisTitles(
             sideTitles: SideTitles(showTitles: false),
           ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
+          rightTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 16,
+              getTitlesWidget: (_, _) => const SizedBox.shrink(),
+            ),
           ),
-          bottomTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 28,
+              interval: 1,
+              getTitlesWidget: (value, meta) {
+                if (value != value.roundToDouble()) {
+                  return const SizedBox.shrink();
+                }
+                final idx = value.toInt();
+                if (!visibleIndices.contains(idx)) {
+                  return const SizedBox.shrink();
+                }
+                final label = MaterialLocalizations.of(
+                  context,
+                ).formatShortMonthDay(points[idx].date);
+                return SideTitleWidget(
+                  meta: meta,
+                  space: 6,
+                  fitInside: SideTitleFitInsideData.fromTitleMeta(
+                    meta,
+                    distanceFromEdge: 0,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: AppTextStyles.label(
+                      color: colors.textSecondary,
+                    ).copyWith(fontSize: 10),
+                  ),
+                );
+              },
+            ),
           ),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
@@ -238,6 +278,37 @@ class YouProgressPaceChart extends StatelessWidget {
       duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 250),
     );
   }
+
+  Set<int> _visibleXIndices(int count) {
+    if (count <= 1) return {0};
+    final firstDay = _dayOnly(points.first.date);
+    final lastDay = _dayOnly(points.last.date);
+    final result = <int>{0};
+    if (lastDay != firstDay) {
+      result.add(count - 1);
+    }
+
+    final middleCandidates = count <= 4
+        ? [for (var i = 1; i < count - 1; i++) i]
+        : count <= 6
+            ? [count ~/ 2]
+            : [
+                ((count - 1) / 3).round(),
+                (((count - 1) * 2) / 3).round(),
+              ];
+
+    var prevDay = firstDay;
+    for (final idx in middleCandidates) {
+      final day = _dayOnly(points[idx].date);
+      if (day != prevDay && day != lastDay) {
+        result.add(idx);
+        prevDay = day;
+      }
+    }
+    return result;
+  }
+
+  DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 }
 
 class _PacePill extends StatelessWidget {
