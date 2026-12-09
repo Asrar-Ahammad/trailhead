@@ -64,7 +64,15 @@ List<ComputedBestEffort> computeAllBestEfforts({
 
     final dist = run.distanceM ?? 0;
     final dur = run.durationS ?? 0;
-    final elev = run.elevationGainM ?? 0;
+    final rawPoints = pointsByRunId[runId] ?? const <RunPointIsar>[];
+    final pointElevs = rawPoints
+        .where((p) => !p.isPaused)
+        .map((p) => p.elevation)
+        .whereType<double>()
+        .where((e) => e.isFinite);
+    final maxElev = pointElevs.isNotEmpty
+        ? pointElevs.reduce(math.max)
+        : (run.elevationGainM ?? 0);
 
     if (dist > 0) {
       addCandidate('longest_run', dist, achievedAt, runId);
@@ -72,14 +80,13 @@ List<ComputedBestEffort> computeAllBestEfforts({
     if (dur > 0) {
       addCandidate('longest_duration', dur.toDouble(), achievedAt, runId);
     }
-    if (elev > 0) {
-      addCandidate('max_elevation', elev, achievedAt, runId);
+    if (maxElev > 0) {
+      addCandidate('max_elevation', maxElev, achievedAt, runId);
     }
 
     // Distance time benchmarks apply to runs (not walks).
     if (run.activityType == 'walk') continue;
 
-    final rawPoints = pointsByRunId[runId] ?? const <RunPointIsar>[];
     final track = _buildTrack(rawPoints);
 
     if (track.length >= 2) {

@@ -135,4 +135,29 @@ void main() {
       expect(attempts, 2);
     },
   );
+
+  test(
+    'background step tracking defaults to true, persists updates, and notifies tracking',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final repository = ProfileSettingsPreferences(
+        await SharedPreferences.getInstance(),
+      );
+      expect(repository.read().backgroundStepTracking, isTrue);
+
+      final notifications = <bool>[];
+      final update = UpdateProfileSettings(
+        repository,
+        notifyCueFrequency: (_) {},
+        notifyBackgroundStepTracking: notifications.add,
+      );
+
+      await update(ProfileSetting.backgroundStepTracking, false);
+      expect(repository.read().backgroundStepTracking, isFalse);
+
+      await update(ProfileSetting.backgroundStepTracking, true);
+      expect(repository.read().backgroundStepTracking, isTrue);
+      expect(notifications, [false, true]);
+    },
+  );
 }

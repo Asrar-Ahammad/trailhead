@@ -357,6 +357,8 @@ class FeatureModule {
         getIt(),
         notifyCueFrequency:
             getIt<ProfileWorkoutSettingsService>().updateCueFrequency,
+        notifyBackgroundStepTracking:
+            getIt<RunTrackerCubit>().setBackgroundStepTrackingEnabled,
       ),
     );
     getIt.registerFactory<ProfileBloc>(() => ProfileBloc(getIt(), getIt()));
