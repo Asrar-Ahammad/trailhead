@@ -160,6 +160,18 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
 
   Future<void> recheckPermissions() => _checkPermissionsSilently();
 
+  Future<({bool foreground, bool background})> checkTrackingPermissions() async {
+    final location = await Geolocator.checkPermission();
+    final hasLocation = location == LocationPermission.always ||
+        location == LocationPermission.whileInUse;
+    return (
+      foreground: hasLocation && (!Platform.isAndroid ||
+          (await Permission.activityRecognition.isGranted &&
+              await Permission.notification.isGranted)),
+      background: !Platform.isAndroid || location == LocationPermission.always,
+    );
+  }
+
   Future<void> fetchInitialLocation({bool force = false}) async {
     final isRunning = state.status == 'running';
     if (isRunning && !force) return;

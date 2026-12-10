@@ -23,6 +23,9 @@ import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isar.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:trailhead_mobile/features/navigation/domain/navigation_entity_main_tab.dart';
+import 'package:trailhead_mobile/features/navigation/presentation/navigation_widget_bottom_bar.dart';
+import 'package:trailhead_mobile/features/navigation/presentation/navigation_widget_main_tab_bar.dart';
 import 'package:trailhead_mobile/features/you/domain/you_use_case_progress_calendar.dart';
 import 'package:trailhead_mobile/features/you/presentation/widgets/progress_tab.dart';
 import 'package:trailhead_mobile/features/you/state_management/you_bloc_activity_period.dart';
@@ -39,8 +42,9 @@ import 'package:trailhead_mobile/features/home/presentation/home_screen.dart';
 import 'package:trailhead_mobile/features/home/presentation/widgets/aurora_background.dart';
 import 'package:trailhead_mobile/features/home/state_management/home_bloc_dashboard.dart';
 import 'package:trailhead_mobile/features/stats/application/ai_coach_service.dart';
-import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_slide.dart';
+import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_steps.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_tour_previews.dart';
+import 'package:trailhead_mobile/features/onboarding/state_management/onboarding_bloc_setup.dart';
 import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/run_tracking_widget_live_stats.dart';
 import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/run_tracking_widget_stop_sheet.dart';
 import 'package:trailhead_mobile/features/run_tracking/state_management/run_tracking_state_live_session.dart';
@@ -175,6 +179,10 @@ class LayoutRecordsRepository implements PersonalRecordsRepository {
 
   @override
   Future<bool> hasBestEffortForRun(String id) async => false;
+
+  @override
+  Future<void> recomputeBestEfforts() =>
+      throw UnsupportedError('Read-only layout fixture');
 }
 
 void main() {
@@ -182,6 +190,104 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
   }
+
+  testWidgets('bottom navigation centers Record and You subtabs', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    final pill = find.byType(NavigationTabBar);
+    final bottomBar = find.byType(NavigationBottomBar);
+    var actionTaps = 0;
+
+    Future<void> show(
+      MainTab tab, {
+      required bool visible,
+      bool isYouActivities = true,
+      bool busy = false,
+      bool fitChild = false,
+    }) {
+      final isImport = tab == MainTab.you;
+      final navigation = NavigationBottomBar(
+        selectedTab: tab,
+        isYouActivities: isYouActivities,
+        colors: colors,
+        onTabSelected: (_) {},
+        actionVisible: visible,
+        actionBusy: busy,
+        actionIcon: isImport ? Icons.download : Icons.auto_awesome,
+        actionTooltip: isImport ? 'Import GPX activity files' : 'AI Coach',
+        onActionTap: () => actionTaps++,
+      );
+      return tester.pumpWidget(
+        layoutHarness(
+          Scaffold(
+            bottomNavigationBar: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: fitChild
+                  ? FittedBox(fit: BoxFit.scaleDown, child: navigation)
+                  : navigation,
+            ),
+          ),
+        ),
+      );
+    }
+
+    await show(MainTab.home, visible: true);
+    await tester.pumpAndSettle();
+    final barBounds = tester.getRect(bottomBar);
+    final pillBounds = tester.getRect(pill);
+    final actionCenter = tester.getCenter(find.byIcon(Icons.auto_awesome));
+    expect(barBounds.height, 60);
+    await tester.tapAt(actionCenter);
+    expect(actionTaps, 1);
+
+    await show(MainTab.record, visible: false);
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.getSize(pill), pillBounds.size);
+    await tester.tapAt(actionCenter);
+    expect(actionTaps, 1);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(bottomBar), barBounds);
+    final recordPillBounds = tester.getRect(pill);
+    expect(recordPillBounds.center, barBounds.center);
+    expect(recordPillBounds.size, pillBounds.size);
+    expect(find.byIcon(Icons.auto_awesome), findsNothing);
+
+    await show(MainTab.you, visible: true);
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.getSize(pill), pillBounds.size);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pill), pillBounds);
+    expect(
+      (tester.getCenter(find.byIcon(Icons.download)) - actionCenter).distance,
+      lessThan(0.1),
+    );
+    await tester.tapAt(actionCenter);
+    expect(actionTaps, 2);
+
+    await show(MainTab.you, visible: true, busy: true);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.getRect(bottomBar), barBounds);
+    expect(tester.getRect(pill), pillBounds);
+    await tester.tapAt(actionCenter);
+    expect(actionTaps, 2);
+    expect(tester.takeException(), isNull);
+
+    await show(MainTab.you, visible: false, isYouActivities: false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pill), recordPillBounds);
+    expect(find.byIcon(Icons.download), findsNothing);
+
+    await show(MainTab.you, visible: false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pill), pillBounds);
+
+    // FittedBox measures its child with unbounded width before scaling it.
+    await show(MainTab.home, visible: true, fitChild: true);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(pill).width.isFinite, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Records keeps the benchmark explanation and add action readable',
@@ -496,37 +602,49 @@ void main() {
   );
 
   testWidgets(
-    'tour preview scrolls to reveal its description on short screens',
+    'the guide keeps permission status green while background access is pending',
     (tester) async {
       await setUpWidgets(tester);
-      const description =
-          'Enable background location to record outdoor activities.';
-      await tester.pumpWidget(
-        layoutHarness(
-          Align(
-            alignment: Alignment.topCenter,
-            child: SizedBox(
-              height: 250,
-              child: OnboardingSlide(
-                colors: colors,
-                badge: 'LOCAL-FIRST',
-                title: 'READY TO HIT THE ROAD',
-                description: description,
-                preview: onboardingPermissionsPreview(
-                  colors,
-                  requesting: false,
-                  isGranted: false,
-                  onRequest: () {},
+      final backgroundAction = find.text('ALLOW BACKGROUND LOCATION');
+      final foregroundReady = find.text('✓ LOCATION & MOTION READY');
+      Future<void> show(OnboardingStatus status) async {
+        await tester.pumpWidget(
+          layoutHarness(
+            Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                height: 250,
+                child: OnboardingPermissionsStep(
+                  colors: colors,
+                  isActive: true,
+                  pageOffset: 0,
+                  totalSteps: 5,
+                  status: status,
+                  onRequest: () => fail('Foreground access is already granted'),
+                  onRequestBackground: () {},
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.ensureVisible(find.text(description));
-      await tester.pump();
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await show(OnboardingStatus.backgroundRequired);
+      expect(tester.widget<Text>(foregroundReady).style?.color, colors.success);
+      await tester.ensureVisible(backgroundAction);
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text(description).hitTestable(), findsOneWidget);
+      expect(backgroundAction.hitTestable(), findsOneWidget);
+
+      await show(OnboardingStatus.requestingBackground);
+      expect(tester.widget<Text>(foregroundReady).style?.color, colors.success);
+      expect(find.text('CHECKING BACKGROUND LOCATION'), findsOneWidget);
+
+      await show(OnboardingStatus.alreadyGranted);
+      final allReady = find.text('✓ TRACKING PERMISSIONS READY');
+      expect(tester.widget<Text>(allReady).style?.color, colors.success);
+      expect(backgroundAction, findsNothing);
     },
   );
 
