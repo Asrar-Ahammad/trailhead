@@ -247,12 +247,8 @@ class FeatureModule {
         watchRunRouteSnapshots(
           initial: tracker.state,
           changes: tracker.stream,
-          read: (state) async {
-            final id = state.clientRunId;
-            return id == null || state.status == 'idle'
-                ? []
-                : repository.readRoute(id);
-          },
+          read: repository.readRouteSeed,
+          committed: tracker.committedPoints,
         ),
       );
     }, dispose: (cubit) => cubit.close());

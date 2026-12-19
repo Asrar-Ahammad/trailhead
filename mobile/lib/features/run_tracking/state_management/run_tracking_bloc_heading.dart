@@ -16,6 +16,10 @@ final class StartHeadingTracking extends HeadingEvent {
   const StartHeadingTracking();
 }
 
+final class StopHeadingTracking extends HeadingEvent {
+  const StopHeadingTracking();
+}
+
 final class MapCameraBearingChanged extends HeadingEvent {
   const MapCameraBearingChanged(this.bearingDegrees);
 
@@ -72,15 +76,17 @@ final class HeadingState {
 class HeadingBloc extends Bloc<HeadingEvent, HeadingState> {
   HeadingBloc(this._repository) : super(const HeadingState()) {
     on<StartHeadingTracking>(_onStart);
+    on<StopHeadingTracking>((event, emit) => _stop());
     on<MapCameraBearingChanged>(_onBearingChanged);
     on<_HeadingSampleReceived>(_onSample);
   }
 
   final RunHeadingRepository _repository;
   StreamSubscription<HeadingData>? _subscription;
+  bool _closing = false;
 
   void _onStart(StartHeadingTracking event, Emitter<HeadingState> emit) {
-    if (_subscription != null) return;
+    if (_closing || _subscription != null) return;
     _subscription = _repository.watchHeading().listen(
       (sample) => add(_HeadingSampleReceived(sample)),
       onError: (Object error, StackTrace stackTrace) =>
@@ -110,10 +116,16 @@ class HeadingBloc extends Bloc<HeadingEvent, HeadingState> {
     );
   }
 
+  Future<void> _stop() async {
+    final subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+  }
+
   @override
   Future<void> close() async {
-    await _subscription?.cancel();
-    _subscription = null;
+    _closing = true;
+    await _stop();
     return super.close();
   }
 }

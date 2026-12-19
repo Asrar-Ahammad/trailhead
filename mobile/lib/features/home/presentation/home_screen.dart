@@ -211,32 +211,38 @@ class _HomeDashboardState extends State<_HomeDashboard> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'TRAILHEAD',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.spaceGrotesk(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 2.2,
-                    color: retroColors.textPrimary,
-                    height: 1.1,
-                  ),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'TRAILHEAD',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.spaceGrotesk(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 2.2,
+                        color: retroColors.textPrimary,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _getFormattedDate(),
+                      style: GoogleFonts.pixelifySans(
+                        fontSize: 12,
+                        letterSpacing: 1.0,
+                        color: retroColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  _getFormattedDate(),
-                  style: GoogleFonts.pixelifySans(
-                    fontSize: 12,
-                    letterSpacing: 1.0,
-                    color: retroColors.textSecondary,
-                  ),
-                ),
-              ],
+              ),
             ),
             _buildWeatherPill(context, retroColors),
           ],

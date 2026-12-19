@@ -5,27 +5,36 @@ import '../async_value.dart';
 
 class StatsRecordsCubit extends Cubit<AsyncValue<RecordGroup>> {
   StatsRecordsCubit(this.watch, {this.recompute})
-      : super(const AsyncValue.loading()) {
+    : super(const AsyncValue.loading()) {
     _subscription = watch().listen(
       (group) => emit(AsyncValue.data(group)),
       onError: (Object error, StackTrace trace) =>
           emit(AsyncValue.error(error, trace)),
     );
-    recompute?.call();
+    unawaited(_initialize());
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await recompute?.call(force: false);
+    } catch (error, trace) {
+      if (!isClosed) addError(error, trace);
+    }
   }
 
   final Stream<RecordGroup> Function() watch;
-  final Future<void> Function()? recompute;
+  final Future<void> Function({required bool force})? recompute;
 
   Future<void> refresh() async {
     final before = state;
     try {
-      await recompute?.call();
+      await recompute?.call(force: true);
       final value = await watch().first;
       if (!isClosed && identical(state, before)) emit(AsyncValue.data(value));
     } catch (error, trace) {
-      if (!isClosed && identical(state, before))
+      if (!isClosed && identical(state, before)) {
         emit(AsyncValue.error(error, trace));
+      }
     }
   }
 

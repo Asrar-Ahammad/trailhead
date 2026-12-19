@@ -41,10 +41,10 @@ List<ComputedBestEffort> computeAllBestEfforts({
   required Iterable<RunIsar> runs,
   required Map<String, List<RunPointIsar>> pointsByRunId,
 }) {
-  final candidatesByCategory = <String, List<ComputedBestEffort>>{};
+  final candidates = <ComputedBestEffort>[];
 
   void addCandidate(String category, double value, DateTime date, String runId) {
-    candidatesByCategory.putIfAbsent(category, () => []).add(
+    candidates.add(
       ComputedBestEffort(
         category: category,
         value: value,
@@ -110,6 +110,14 @@ List<ComputedBestEffort> computeAllBestEfforts({
     }
   }
 
+  return rankBestEfforts(candidates);
+}
+
+List<ComputedBestEffort> rankBestEfforts(Iterable<ComputedBestEffort> candidates) {
+  final candidatesByCategory = <String, List<ComputedBestEffort>>{};
+  for (final item in candidates) {
+    candidatesByCategory.putIfAbsent(item.category, () => []).add(item);
+  }
   final ranked = <ComputedBestEffort>[];
   for (final entry in candidatesByCategory.entries) {
     final category = entry.key;

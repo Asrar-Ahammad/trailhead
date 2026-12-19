@@ -1,6 +1,5 @@
 import 'package:isar/isar.dart';
-import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
-import 'package:trailhead_mobile/features/run_tracking/data/models/run_point_isar.dart';
+import 'best_effort_cache.dart';
 import '../domain/stats_repository_personal_records.dart';
 import '../domain/stats_use_case_best_efforts.dart';
 import 'models/personal_record_isar.dart';
@@ -24,11 +23,14 @@ class PersonalRecordsIsar implements PersonalRecordsRepository {
   }
 
   @override
-  Future<bool> hasBestEffortForRun(String id) => _isar.personalRecordIsars
-      .filter()
-      .runIdEqualTo(id)
-      .sourceEqualTo('best_effort')
-      .isNotEmpty();
+  Future<bool> hasBestEffortForRun(String id) async {
+    await BestEffortCache.refresh(_isar);
+    return _isar.personalRecordIsars
+        .filter()
+        .runIdEqualTo(id)
+        .sourceEqualTo('best_effort')
+        .isNotEmpty();
+  }
 
   @override
   Stream<RecordGroup> watchRecords() => _isar.personalRecordIsars
@@ -37,70 +39,26 @@ class PersonalRecordsIsar implements PersonalRecordsRepository {
       .map(_group);
 
   RecordGroup _group(List<PersonalRecordIsar> allRecords) {
-    final bestEffort = allRecords
-        .where((r) => r.source == 'best_effort')
-        .map(_toDomain)
-        .toList()
-      ..sort((a, b) => a.rank.compareTo(b.rank));
+    final bestEffort =
+        allRecords
+            .where((r) => r.source == 'best_effort')
+            .map(_toDomain)
+            .toList()
+          ..sort((a, b) => a.rank.compareTo(b.rank));
 
-    final manual = allRecords
-        .where((r) => r.source == 'manual')
-        .map(_toDomain)
-        .toList()
-      ..sort((a, b) => a.rank.compareTo(b.rank));
+    final manual =
+        allRecords.where((r) => r.source == 'manual').map(_toDomain).toList()
+          ..sort((a, b) => a.rank.compareTo(b.rank));
 
     return RecordGroup(bestEffort: bestEffort, manual: manual);
   }
 
   @override
-  Future<void> recomputeBestEfforts() => recomputeBestEffortsInIsar(_isar);
-
-  /// Recomputes all `best_effort` records from completed runs and GPS points.
-  static Future<void> recomputeBestEffortsInIsar(Isar isar) async {
-    final runs = await isar.runIsars
-        .filter()
-        .statusEqualTo('completed')
-        .findAll();
-
-    final pointsByRunId = <String, List<RunPointIsar>>{};
-    for (final run in runs) {
-      final runId = run.clientRunId;
-      if (runId == null || runId.isEmpty) continue;
-      final points = await isar.runPointIsars
-          .filter()
-          .clientRunIdEqualTo(runId)
-          .findAll();
-      if (points.isNotEmpty) {
-        pointsByRunId[runId] = points;
-      }
+  Future<void> recomputeBestEfforts({bool force = false}) async {
+    if (force) {
+      await _isar.writeTxn(() => BestEffortCache.invalidate(_isar, all: true));
     }
-
-    final computed = computeAllBestEfforts(
-      runs: runs,
-      pointsByRunId: pointsByRunId,
-    );
-
-    final nextRows = computed
-        .map(
-          (item) => PersonalRecordIsar()
-            ..category = item.category
-            ..value = item.value
-            ..achievedAt = item.achievedAt
-            ..rank = item.rank
-            ..source = 'best_effort'
-            ..runId = item.runId,
-        )
-        .toList(growable: false);
-
-    await isar.writeTxn(() async {
-      await isar.personalRecordIsars
-          .filter()
-          .sourceEqualTo('best_effort')
-          .deleteAll();
-      if (nextRows.isNotEmpty) {
-        await isar.personalRecordIsars.putAll(nextRows);
-      }
-    });
+    await BestEffortCache.refresh(_isar);
   }
 
   @override

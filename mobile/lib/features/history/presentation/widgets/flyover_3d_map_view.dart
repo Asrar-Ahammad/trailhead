@@ -67,6 +67,8 @@ const _kEsriTerrainUrl= 'https://services.arcgisonline.com/arcgis/rest/services/
 class Flyover3DMapViewState extends State<Flyover3DMapView> {
   final MapController _mapController = MapController();
   bool _isFollowing = true;
+  (FlyoverMapStyle, Brightness)? _tileStyle;
+  late Widget _tiles;
   double _currentZoom = 16.5;
   double _smoothedBearing = 0.0;
 
@@ -217,8 +219,14 @@ class Flyover3DMapViewState extends State<Flyover3DMapView> {
     final currentSample = widget.playbackState.currentSample;
     final timeline = widget.timeline;
 
-    final traveledPoints = timeline.getTraveledPoints(progress);
-    final remainingPoints = timeline.getRemainingPoints(progress);
+    final route = timeline.routeAt(progress, position: currentSample.point);
+    final traveledPoints = route.traveled;
+    final remainingPoints = route.remaining;
+    final style = (widget.mapStyle, brightness);
+    if (_tileStyle != style) {
+      _tiles = _buildTileLayer(brightness);
+      _tileStyle = style;
+    }
 
     final targetPitch = _getTargetPitch(widget.playbackState.cameraMode);
 
@@ -273,7 +281,7 @@ class Flyover3DMapViewState extends State<Flyover3DMapView> {
                       },
                     ),
                     children: [
-                      _buildTileLayer(brightness),
+                      _tiles,
 
                       // 1. Untraveled forward path (muted/dashed line)
                       if (remainingPoints.length >= 2)

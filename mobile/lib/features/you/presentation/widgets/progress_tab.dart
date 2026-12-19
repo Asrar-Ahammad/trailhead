@@ -188,13 +188,15 @@ class _OverviewCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
               Text(
                 'OVERVIEW',
                 style: AppTextStyles.labelCaps(color: colors.accent),
               ),
-              const Spacer(),
               _RangePills(
                 colors: colors,
                 selected: range,
@@ -419,13 +421,15 @@ class _MonthlyGoalStrip extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 6,
           children: [
             Text(
               'Monthly Goal',
               style: AppTextStyles.bodyMediumBold(color: colors.textPrimary),
             ),
-            const Spacer(),
             Text(
               '$currentText / $targetText $unit · $pct%',
               style: AppTextStyles.label(color: colors.textSecondary),

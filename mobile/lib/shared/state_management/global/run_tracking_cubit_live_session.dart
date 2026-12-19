@@ -1,3 +1,6 @@
+import '../../../features/run_tracking/application/workout_notification_updates.dart';
+import 'package:latlong2/latlong.dart';
+import '../../../features/run_tracking/state_management/run_tracking_route_snapshots.dart';
 import '../../../features/run_tracking/data/run_tracking_repository_live_session.dart';
 import '../../../features/run_tracking/domain/run_tracking_use_case_session_metrics.dart';
 import 'dart:async';
@@ -48,6 +51,8 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   double _distanceM = 0.0;
   int _durationS = 0;
   int _currentSteps = 0;
+  final _committed = StreamController<RouteAppend>.broadcast();
+  Stream<RouteAppend> get committedPoints => _committed.stream;
   Future<void> _pointWrites = Future.value();
   DateTime? _lastRecordedAt;
   bool _changingWorkout = false;
@@ -160,7 +165,18 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
 
   Future<void> recheckPermissions() => _checkPermissionsSilently();
 
-  Future<void> fetchInitialLocation({bool force = false}) async {
+  Future<void>? _forcedFix;
+
+  Future<void> fetchInitialLocation({bool force = false}) {
+    // Tab selection and the first map frame can request the same fix.
+    if (_forcedFix != null) return _forcedFix!;
+    if (!force) return _fetchInitialLocation(force: false);
+    return _forcedFix = _fetchInitialLocation(force: true).whenComplete(() {
+      _forcedFix = null;
+    });
+  }
+
+  Future<void> _fetchInitialLocation({required bool force}) async {
     final isRunning = state.status == 'running';
     if (isRunning && !force) return;
 
@@ -688,6 +704,14 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     _pointWrites = _pointWrites.then((_) async {
       try {
         await _sessions.addPoint(point);
+        if (!_committed.isClosed && point.clientRunId != null &&
+            position.latitude.abs() <= 90 && position.longitude.abs() <= 180) {
+          _committed.add((
+            runId: point.clientRunId!,
+            sequence: point.sequence,
+            point: LatLng(position.latitude, position.longitude),
+          ));
+        }
       } catch (error) {
         debugPrint('[RECORD_POINT] $error');
       }
@@ -778,6 +802,16 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     } catch (_) {}
   }
 
+  WorkoutNotificationUpdates? _notifications;
+
+  static Future<bool> _sendNotification(WorkoutNotification content) async {
+    final result = await FlutterForegroundTask.updateService(
+      notificationTitle: content.title,
+      notificationText: content.text,
+    );
+    return result is! ServiceRequestFailure;
+  }
+
   void _updateForegroundNotification() {
     if (_backgroundMode != 'workout') return;
     try {
@@ -792,12 +826,12 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
           : '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
 
       final activity = state.activityType == 'walk' ? 'Walk' : 'Run';
-      FlutterForegroundTask.updateService(
-        notificationTitle: state.status == 'paused'
+      _notifications?.update((
+        title: state.status == 'paused'
             ? '$activity paused'
             : '$activity in progress',
-        notificationText: '$distStr km • $paceStr /km • $durationStr',
-      );
+        text: '$distStr km • $paceStr /km • $durationStr',
+      ));
     } catch (_) {}
   }
 
@@ -1003,6 +1037,8 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
                     : null;
         final running = await FlutterForegroundTask.isRunningService;
         if (running && mode != null && mode == _backgroundMode) return;
+        _notifications?.close();
+        _notifications = null;
         if (running) await FlutterForegroundTask.stopService();
         _backgroundMode = null;
         if (mode == null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return;
@@ -1037,6 +1073,9 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
           return;
         }
         _backgroundMode = mode;
+        if (tracking) {
+          _notifications = WorkoutNotificationUpdates(_sendNotification);
+        }
         _updateForegroundNotification();
       } catch (error) {
         debugPrint('[BACKGROUND_TRACKING] $error');
@@ -1047,10 +1086,12 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
 
   @override
   Future<void> close() async {
+    _notifications?.close();
     WidgetsBinding.instance.removeObserver(this);
     _runTimer?.cancel();
     await _locationSubscription?.cancel();
     await _stepSubscription?.cancel();
+    await _committed.close();
     await super.close();
   }
 }

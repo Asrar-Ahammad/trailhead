@@ -1,35 +1,87 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import '../domain/stats_use_case_weekly_report.dart';
 import 'package:isar/isar.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
 import 'models/weekly_report_model.dart';
 import 'models/weekly_report_isar.dart';
 
+typedef _WeekData = ({
+  List<WeeklyActivity> activities,
+  WeeklyReportIsar report,
+  List<WeeklyReportModel> segments,
+});
+
 class WeeklyReportService {
   final Isar _isar;
-
   WeeklyReportService(this._isar);
 
-  Future<List<WeeklyReportModel>> loadReports() async {
-    await generateWeeklyReports();
-    return getMonthSplitReports();
-  }
+  // Only inputs that affect reports are retained, never GPS or AI data.
+  Map<IsoWeek, _WeekData> _previous = {};
 
-  /// Returns weekly reports split at calendar month boundaries so a week
-  /// spanning two months (e.g. Nov 30 - Dec 6) produces separate November
-  /// and December segments with exact per-month totals.
-  Future<List<WeeklyReportModel>> getMonthSplitReports() async {
+  Future<List<WeeklyReportModel>> loadReports() => _isar.writeTxn(() async {
+    final groups = await _groups();
+    final saved = await _isar.weeklyReportIsars.where().findAll();
+    final existing = {
+      for (final row in saved) (year: row.year, number: row.weekNumber): row,
+    };
+    final stale = saved.map((row) => row.id).toSet();
+    final changed = <WeeklyReportIsar>[];
+    final next = <IsoWeek, _WeekData>{};
+    final result = <WeeklyReportModel>[];
+    for (final MapEntry(key: week, value: activities) in groups.entries) {
+      final prior = _previous[week];
+      final data = prior != null && listEquals(prior.activities, activities)
+          ? prior
+          : (
+              activities: activities,
+              report: _report(week, activities),
+              segments: _segments(week, activities),
+            );
+      next[week] = data;
+      result.addAll(data.segments);
+      final row = existing[week];
+      if (row != null) {
+        stale.remove(row.id);
+        if (_values(row) == _values(data.report)) continue;
+      }
+      changed.add(data.report..id = row?.id ?? Isar.autoIncrement);
+    }
+    if (stale.isNotEmpty) {
+      await _isar.weeklyReportIsars.deleteAll(stale.toList());
+    }
+    if (changed.isNotEmpty) await _isar.weeklyReportIsars.putAll(changed);
+    _previous = next;
+    result.sort((a, b) => b.startDate.compareTo(a.startDate));
+    return result;
+  });
+
+  // Compare the persisted values too: a backup may have replaced the rows.
+  static Record _values(WeeklyReportIsar row) => (
+    row.startDate,
+    row.endDate,
+    row.totalDistanceM,
+    row.totalDurationS,
+    row.totalCalories,
+    row.totalSteps,
+    row.runCount,
+    row.walkCount,
+    row.avgPaceSPerKm,
+    row.avgCadenceSpm,
+    row.avgStrideLengthM,
+    row.dailyStatsJson,
+  );
+
+  Future<Map<IsoWeek, List<WeeklyActivity>>> _groups() async {
     final runs = await _isar.runIsars
         .filter()
         .statusEqualTo('completed')
         .findAll();
-
-    final groups = <({IsoWeek week, int year, int month}), List<WeeklyActivity>>{};
+    final groups = <IsoWeek, List<WeeklyActivity>>{};
     for (final run in runs) {
       final date = run.startTime;
       if (date == null) continue;
-      final key = (week: isoWeekFor(date), year: date.year, month: date.month);
-      groups.putIfAbsent(key, () => []).add((
+      groups.putIfAbsent(isoWeekFor(date), () => []).add((
         start: date,
         distance: run.distanceM ?? 0,
         duration: run.durationS ?? 0,
@@ -41,10 +93,72 @@ class WeeklyReportService {
         stride: run.avgStrideLengthM ?? 0,
       ));
     }
+    return groups;
+  }
 
+  Future<void> generateWeeklyReports() async {
+    await loadReports();
+  }
+
+  Future<List<WeeklyReportModel>> getMonthSplitReports() async {
+    final groups = await _groups();
+    return [
+      for (final entry in groups.entries) ..._segments(entry.key, entry.value),
+    ]..sort((a, b) => b.startDate.compareTo(a.startDate));
+  }
+
+  static WeeklyReportIsar _report(
+    IsoWeek week,
+    List<WeeklyActivity> activities,
+  ) {
+    final totals = WeeklyTotals(activities);
+    final start = startOfIsoWeek(week);
+    return WeeklyReportIsar()
+      ..year = week.year
+      ..weekNumber = week.number
+      ..startDate = start
+      ..endDate = DateTime(
+        start.year,
+        start.month,
+        start.day + 7,
+      ).subtract(const Duration(seconds: 1))
+      ..totalDistanceM = totals.distance
+      ..totalDurationS = totals.duration
+      ..totalCalories = totals.calories
+      ..totalSteps = totals.steps
+      ..runCount = totals.count - totals.walks
+      ..walkCount = totals.walks
+      ..avgPaceSPerKm = totals.pace
+      ..avgCadenceSpm = totals.cadence
+      ..avgStrideLengthM = totals.stride
+      ..dailyStatsJson = jsonEncode(
+        activities
+            .map(
+              (run) => {
+                'day': run.start.weekday,
+                'avgPace': run.pace,
+                'avgCadence': run.cadence,
+              },
+            )
+            .toList(),
+      );
+  }
+
+  /// Split ISO weeks at calendar month boundaries for the display.
+  static List<WeeklyReportModel> _segments(
+    IsoWeek week,
+    List<WeeklyActivity> rows,
+  ) {
+    final groups = <({int year, int month}), List<WeeklyActivity>>{};
+    for (final row in rows) {
+      final date = row.start;
+      groups
+          .putIfAbsent((year: date.year, month: date.month), () => [])
+          .add(row);
+    }
     final result = <WeeklyReportModel>[];
     for (final entry in groups.entries) {
-      final (:week, :year, :month) = entry.key;
+      final (:year, :month) = entry.key;
       final activities = entry.value;
       final totals = WeeklyTotals(activities);
 
@@ -99,79 +213,8 @@ class WeeklyReportService {
       );
     }
 
-    result.sort((a, b) => b.startDate.compareTo(a.startDate));
     return result;
   }
-
-  Future<void> generateWeeklyReports() => _isar.writeTxn(() async {
-    final runs = await _isar.runIsars
-        .filter()
-        .statusEqualTo('completed')
-        .findAll();
-    final groups = <IsoWeek, List<WeeklyActivity>>{};
-    for (final run in runs) {
-      final date = run.startTime;
-      if (date == null) continue;
-      groups.putIfAbsent(isoWeekFor(date), () => []).add((
-        start: date,
-        distance: run.distanceM ?? 0,
-        duration: run.durationS ?? 0,
-        calories: run.caloriesKcal ?? 0,
-        steps: run.stepCount ?? 0,
-        walk: run.activityType == 'walk',
-        pace: run.avgPaceSPerKm ?? 0,
-        cadence: run.avgCadenceSpm ?? 0,
-        stride: run.avgStrideLengthM ?? 0,
-      ));
-    }
-    final cached = await _isar.weeklyReportIsars.where().findAll();
-    final existing = {
-      for (final report in cached)
-        (year: report.year, number: report.weekNumber): report,
-    };
-    final activeIds = <int>{};
-    for (final MapEntry(key: week, value: activities) in groups.entries) {
-      final totals = WeeklyTotals(activities);
-      final start = startOfIsoWeek(week);
-      final report = existing[week] ?? WeeklyReportIsar();
-      report
-        ..year = week.year
-        ..weekNumber = week.number
-        ..startDate = start
-        ..endDate = DateTime(
-          start.year,
-          start.month,
-          start.day + 7,
-        ).subtract(const Duration(seconds: 1))
-        ..totalDistanceM = totals.distance
-        ..totalDurationS = totals.duration
-        ..totalCalories = totals.calories
-        ..totalSteps = totals.steps
-        ..runCount = totals.count - totals.walks
-        ..walkCount = totals.walks
-        ..avgPaceSPerKm = totals.pace
-        ..avgCadenceSpm = totals.cadence
-        ..avgStrideLengthM = totals.stride
-        ..dailyStatsJson = jsonEncode(
-          activities
-              .map(
-                (run) => {
-                  'day': run.start.weekday,
-                  'avgPace': run.pace,
-                  'avgCadence': run.cadence,
-                },
-              )
-              .toList(),
-        );
-      activeIds.add(await _isar.weeklyReportIsars.put(report));
-    }
-    await _isar.weeklyReportIsars.deleteAll(
-      cached
-          .where((report) => !activeIds.contains(report.id))
-          .map((report) => report.id)
-          .toList(),
-    );
-  });
 
   Future<List<WeeklyReportModel>> getWeeklyReportsHistory() async {
     final reports = await _isar.weeklyReportIsars

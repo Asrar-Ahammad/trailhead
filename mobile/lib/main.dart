@@ -1,3 +1,4 @@
+import 'features/stats/data/models/best_effort_cache_isar.dart';
 import 'features/run_tracking/state_management/run_tracking_bloc_heading.dart';
 import 'features/run_tracking/state_management/run_tracking_bloc_permissions.dart';
 import 'features/history/state_management/history_bloc_activity_actions.dart';
@@ -71,6 +72,7 @@ void main() async {
           ShoeIsarSchema,
           DailyStepsIsarSchema,
           PersonalRecordIsarSchema,
+          BestEffortCacheIsarSchema,
           WeeklyReportIsarSchema,
           GoalIsarSchema,
         ],
@@ -93,13 +95,15 @@ void main() async {
     initialThemeMode: initialThemeMode,
   );
 
-  try {
-    await getIt<NotificationsRepository>().initialize().timeout(
-      const Duration(seconds: 4),
-    );
-  } catch (error, stackTrace) {
-    debugPrint('Notification initialization error: $error\n$stackTrace');
-  }
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    try {
+      await getIt<NotificationsRepository>().initialize().timeout(
+        const Duration(seconds: 4),
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Notification initialization error: $error\n$stackTrace');
+    }
+  });
 
   runApp(
     MultiBlocProvider(

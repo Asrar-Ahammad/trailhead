@@ -534,26 +534,26 @@ class _CategoryRecordCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      categoryTitle,
-                      style: AppTextStyles.labelCaps(color: colors.accent),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    categoryTitle,
+                    style: AppTextStyles.labelCaps(color: colors.accent),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    formatValue(top.value),
+                    style: AppTextStyles.displayMedium(
+                      color: colors.textPrimary,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      formatValue(top.value),
-                      style: AppTextStyles.displayMedium(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               if (topPace.isNotEmpty)
                 Container(
@@ -658,21 +658,26 @@ class _RankEntryRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           rankLabel,
-                          style: AppTextStyles.label(color: rankColor)
-                              .copyWith(fontSize: 10),
+                          style: AppTextStyles.label(
+                            color: rankColor,
+                          ).copyWith(fontSize: 10),
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           valueLabel,
-                          style: AppTextStyles.bodyMediumBold(
-                            color: colors.textPrimary,
-                          ).copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                          style:
+                              AppTextStyles.bodyMediumBold(
+                                color: colors.textPrimary,
+                              ).copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                         ),
                       ],
                     ),

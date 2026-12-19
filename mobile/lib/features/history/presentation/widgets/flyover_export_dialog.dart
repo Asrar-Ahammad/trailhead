@@ -97,6 +97,12 @@ class _FlyoverExportDialogState extends State<FlyoverExportDialog> {
     }
   }
 
+  @override
+  void dispose() {
+    _exporter.cancel();
+    super.dispose();
+  }
+
   void _onCancel() {
     _exporter.cancel();
     if (mounted) {

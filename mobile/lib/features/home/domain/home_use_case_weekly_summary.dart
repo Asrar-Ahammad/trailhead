@@ -14,6 +14,18 @@ WeeklySummary calculateWeeklySummary(
   required int restDaysLimit,
   String dailyMetric = 'steps',
   double dailyTarget = 0,
+}) => weeklySummaryForDistances(
+  allRuns.map(
+    (run) => (startedAt: run.startedAt, distanceMeters: run.distanceMeters),
+  ),
+  now: now,
+  restDaysLimit: restDaysLimit,
+);
+
+WeeklySummary weeklySummaryForDistances(
+  Iterable<({DateTime? startedAt, double distanceMeters})> allRuns, {
+  required DateTime now,
+  required int restDaysLimit,
 }) {
   if (allRuns.isEmpty) {
     return (
@@ -33,6 +45,7 @@ WeeklySummary calculateWeeklySummary(
   int runCount = 0;
   List<double> chartData = List.filled(7, 0.0);
 
+  final runDays = <DateTime>{};
   for (final run in allRuns) {
     if (run.startedAt != null && !run.startedAt!.isBefore(startOfWeek)) {
       runCount++;
@@ -41,10 +54,6 @@ WeeklySummary calculateWeeklySummary(
       final dayIndex = run.startedAt!.weekday - 1;
       chartData[dayIndex] += distKm;
     }
-  }
-
-  final runDays = <DateTime>{};
-  for (final run in allRuns) {
     if (run.startedAt != null) {
       runDays.add(
         run.startedAt!.copyWith(
@@ -138,6 +147,8 @@ WeeklySummary calculateWeeklySummary(
 
 extension WeeklySummaryMetrics on WeeklySummary {
   int get activeDays => chartData.where((distance) => distance > 0).length;
-  double distanceForUnit(bool useMiles) => useMiles ? distanceKm * 0.621371 : distanceKm;
-  double averageDistance(bool useMiles) => runCount == 0 ? 0 : distanceForUnit(useMiles) / runCount;
+  double distanceForUnit(bool useMiles) =>
+      useMiles ? distanceKm * 0.621371 : distanceKm;
+  double averageDistance(bool useMiles) =>
+      runCount == 0 ? 0 : distanceForUnit(useMiles) / runCount;
 }

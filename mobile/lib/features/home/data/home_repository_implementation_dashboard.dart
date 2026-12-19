@@ -14,29 +14,16 @@ class HomeDashboardRepository {
   final SharedPreferences preferences;
   final AiCoachService coach;
 
-  Stream<HomeWeeklyData> watchWeek() => history
-      .watchCompletedRuns(limit: 500)
-      .map(
-        (runs) => (
-          summary: calculateWeeklySummary(
-            runs
-                .map(
-                  (run) => (
-                    startedAt: run.startTime,
-                    steps: run.stepCount ?? 0,
-                    distanceMeters: run.distanceM ?? 0,
-                    durationSeconds: run.durationS ?? 0,
-                  ),
-                )
-                .toList(),
-            now: DateTime.now(),
-            restDaysLimit: preferences.getInt('rest_days_limit') ?? 0,
-            dailyMetric: preferences.getString('dailyGoalMetric') ?? 'steps',
-            dailyTarget: preferences.getDouble('dailyGoalTarget') ?? 5000,
-          ),
-          mostRecentRun: runs.firstOrNull,
-        ),
-      );
+  Stream<HomeWeeklyData> watchWeek() => history.watchDashboardRuns().map(
+    (runs) => (
+      summary: weeklySummaryForDistances(
+        runs.activities,
+        now: DateTime.now(),
+        restDaysLimit: preferences.getInt('rest_days_limit') ?? 0,
+      ),
+      mostRecentRun: runs.latest,
+    ),
+  );
 
   Future<AiCoachData> loadCoach() => coach.loadCoachData();
 

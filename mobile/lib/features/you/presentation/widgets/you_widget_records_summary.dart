@@ -43,62 +43,79 @@ class RecordsSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  PhosphorIcons.trophyFill,
-                  color: colors.accent,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$count BENCHMARKS · $goldCount GOLD #1',
-                      style: AppTextStyles.labelCaps(color: colors.textPrimary),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      description,
-                      style: AppTextStyles.bodyMedium(
-                        color: colors.textSecondary,
-                      ).copyWith(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              if (onAdd != null) ...[
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: onAdd,
-                  icon: const Icon(PhosphorIcons.plusBold, size: 14),
-                  label: const Text('ADD PR'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.accent,
-                    foregroundColor: buttonForeground,
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stackAction =
+                  constraints.maxWidth <
+                  150 + MediaQuery.textScalerOf(context).scale(70);
+              final action = onAdd == null
+                  ? null
+                  : FilledButton.icon(
+                      onPressed: onAdd,
+                      icon: const Icon(PhosphorIcons.plusBold, size: 14),
+                      label: const Text('ADD PR'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.accent,
+                        foregroundColor: buttonForeground,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        textStyle: AppTextStyles.label(color: buttonForeground),
+                      ),
+                    );
+              final header = Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: colors.accent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    textStyle: AppTextStyles.label(color: buttonForeground),
+                    child: Icon(
+                      PhosphorIcons.trophyFill,
+                      color: colors.accent,
+                      size: 22,
+                    ),
                   ),
-                ),
-              ],
-            ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$count BENCHMARKS · $goldCount GOLD #1',
+                          style: AppTextStyles.labelCaps(
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          description,
+                          style: AppTextStyles.bodyMedium(
+                            color: colors.textSecondary,
+                          ).copyWith(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (action != null && !stackAction) ...[
+                    const SizedBox(width: 8),
+                    action,
+                  ],
+                ],
+              );
+              if (!stackAction || action == null) return header;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [header, const SizedBox(height: 8), action],
+              );
+            },
           ),
           const SizedBox(height: 14),
           Row(
@@ -111,10 +128,9 @@ class RecordsSummary extends StatelessWidget {
               ),
               Text(
                 '$unlockedCategories / $totalCategories',
-                style: AppTextStyles.bodyMediumBold(color: colors.textPrimary)
-                    .copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                style: AppTextStyles.bodyMediumBold(
+                  color: colors.textPrimary,
+                ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
               ),
             ],
           ),
