@@ -11,14 +11,17 @@ import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/shared/widgets/app_bar_backdrop.dart';
 import '../../../shared/state_management/global/shoes_cubit_inventory.dart';
 import '../../run_tracking/application/run_format_utils.dart';
-import '../../you/presentation/widgets/activity_card.dart';
 import '../domain/shoes_repository_inventory.dart';
 import '../state_management/shoes_bloc_activity.dart';
 import '../state_management/shoes_bloc_edit_gear.dart';
+import 'shoe_activities_screen.dart';
 import 'shoes_dialog_edit_gear.dart';
 import 'widgets/shoes_widget_detail_hero.dart';
+import 'widgets/shoes_widget_recent_activity_card.dart';
 import 'widgets/shoes_widget_telemetry_grid.dart';
 import 'widgets/shoes_widget_wear_card.dart';
+
+enum _ShoeEditMenuAction { editDetails, updatePhoto }
 
 class ShoeDashboardScreen extends StatelessWidget {
   const ShoeDashboardScreen({super.key, required this.shoe});
@@ -143,13 +146,71 @@ class _ShoeDashboardContent extends StatelessWidget {
             ],
           ),
           actions: [
-            IconButton(
-              icon: Icon(PhosphorIcons.pencilSimple, color: colors.textPrimary),
-              tooltip: 'Edit Shoe',
-              onPressed: () {
+            PopupMenuButton<_ShoeEditMenuAction>(
+              tooltip: 'Shoe options',
+              icon: Icon(
+                PhosphorIcons.dotsThreeVertical,
+                color: colors.textPrimary,
+              ),
+              color: colors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: colors.border),
+              ),
+              onSelected: (action) {
                 context.read<HapticsCubit>().lightImpact();
-                showShoeEditor(context, shoe: shoe);
+                switch (action) {
+                  case _ShoeEditMenuAction.editDetails:
+                    showShoeEditor(context, shoe: shoe);
+                  case _ShoeEditMenuAction.updatePhoto:
+                    _pickImage(context, shoe.id);
+                }
               },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: _ShoeEditMenuAction.editDetails,
+                  child: Row(
+                    children: [
+                      Icon(
+                        PhosphorIcons.pencilSimple,
+                        size: 18,
+                        color: colors.textPrimary,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Edit Details',
+                        style: AppTextStyles.bodyMedium(
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _ShoeEditMenuAction.updatePhoto,
+                  enabled: !processing,
+                  child: Row(
+                    children: [
+                      Icon(
+                        PhosphorIcons.camera,
+                        size: 18,
+                        color: processing
+                            ? colors.textDisabled
+                            : colors.accent,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        shoe.imageUrl == null ? 'Add Photo' : 'Update Photo',
+                        style: AppTextStyles.bodyMedium(
+                          color: processing
+                              ? colors.textDisabled
+                              : colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -196,7 +257,6 @@ class _ShoeDashboardContent extends StatelessWidget {
                     shoe: shoe,
                     colors: colors,
                     processing: processing,
-                    onPickPhoto: () => _pickImage(context, shoe.id),
                   ),
                   const SizedBox(height: 16),
                   _StaggeredSection(
@@ -225,64 +285,23 @@ class _ShoeDashboardContent extends StatelessWidget {
                       totalTimeLabel: totalTime,
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 16),
                   _StaggeredSection(
                     delayMs: 180,
                     reduceMotion: reduceMotion,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'RECENT ACTIVITY',
-                              style: AppTextStyles.labelCaps(
-                                color: colors.textSecondary,
-                              ),
-                            ),
-                            Text(
-                              '${runs.length} ${runs.length == 1 ? 'RUN' : 'RUNS'}',
-                              style: AppTextStyles.retroLabel(
-                                color: colors.textSecondary,
-                              ).copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        if (runs.isEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(28),
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: colors.border),
-                            ),
-                            child: Column(
-                              children: [
-                                Icon(
-                                  PhosphorIcons.sneaker,
-                                  size: 32,
-                                  color: colors.textDisabled,
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  'No runs tracked with this gear yet.',
-                                  textAlign: TextAlign.center,
-                                  style: AppTextStyles.bodyMedium(
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          ...runs.take(5).map((run) => ActivityCard(run: run)),
-                      ],
+                    child: ShoeRecentActivityCard(
+                      colors: colors,
+                      runs: runs,
+                      useMiles: useMiles,
+                      onTap: () {
+                        context.read<HapticsCubit>().lightImpact();
+                        AppNavigator.push(
+                          context,
+                          AppNavigator.materialPageRoute(
+                            builder: (_) => ShoeActivitiesScreen(shoe: shoe),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],

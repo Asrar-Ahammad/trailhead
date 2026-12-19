@@ -1,5 +1,7 @@
 import 'dart:ui';
+import '../domain/you_use_case_filter_activities.dart';
 import '../state_management/you_bloc_activity_actions.dart';
+import '../state_management/you_bloc_activity_filter.dart';
 import '../../../shared/state_management/async_value.dart';
 import '../../../shared/state_management/global/history_cubit_activities.dart';
 import '../../../shared/state_management/global/stats_cubit_records.dart';
@@ -14,6 +16,7 @@ import 'package:trailhead_mobile/features/profile/presentation/settings_screen.d
 import 'package:trailhead_mobile/features/you/presentation/widgets/progress_tab.dart';
 import 'package:trailhead_mobile/features/you/presentation/widgets/activity_card.dart';
 import 'package:trailhead_mobile/features/you/presentation/widgets/records_tab.dart';
+import 'package:trailhead_mobile/features/you/presentation/widgets/you_widget_activity_filter_bar.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
@@ -22,7 +25,10 @@ class YouScreen extends StatelessWidget {
   const YouScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const _YouContent();
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => YouActivityFilterBloc(),
+    child: const _YouContent(),
+  );
 }
 
 class _YouContent extends StatefulWidget {
@@ -304,99 +310,215 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
 
 
 
-  Widget _buildActivitiesTab(BuildContext context, AppColors retroColors, List<RunIsar> runs, AsyncValue<RecordGroup> prsAsync) {
+  Widget _buildActivitiesTab(
+    BuildContext context,
+    AppColors retroColors,
+    List<RunIsar> runs,
+    AsyncValue<RecordGroup> prsAsync,
+  ) {
+    final query = context.watch<YouActivityFilterBloc>().state;
+    final filteredRuns = filterAndSortActivities(runs, query);
     final List<dynamic> listItems = [];
-    String? currentGroupDate;
-    final now = DateTime.now();
 
-    for (var run in runs) {
-      if (run.startTime == null) {
+    if (query.sortOption.isChronological) {
+      String? currentGroupDate;
+      final now = DateTime.now();
+
+      for (var run in filteredRuns) {
+        if (run.startTime == null) {
+          listItems.add(run);
+          continue;
+        }
+        final date = DateTime(
+          run.startTime!.year,
+          run.startTime!.month,
+          run.startTime!.day,
+        );
+        final today = DateTime(now.year, now.month, now.day);
+        final yesterday = today.subtract(const Duration(days: 1));
+
+        String headerText;
+        if (date == today) {
+          headerText = 'Today';
+        } else if (date == yesterday) {
+          headerText = 'Yesterday';
+        } else {
+          final months = [
+            'Jan',
+            'Feb',
+            'Mar',
+            'Apr',
+            'May',
+            'Jun',
+            'Jul',
+            'Aug',
+            'Sep',
+            'Oct',
+            'Nov',
+            'Dec',
+          ];
+          final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+          headerText =
+              '${days[date.weekday - 1]}, ${date.day} ${months[date.month - 1]}';
+        }
+
+        if (currentGroupDate != headerText) {
+          listItems.add(headerText);
+          currentGroupDate = headerText;
+        }
         listItems.add(run);
-        continue;
       }
-      final date = DateTime(run.startTime!.year, run.startTime!.month, run.startTime!.day);
-      final today = DateTime(now.year, now.month, now.day);
-      final yesterday = today.subtract(const Duration(days: 1));
-      
-      String headerText;
-      if (date == today) {
-        headerText = 'Today';
-      } else if (date == yesterday) {
-        headerText = 'Yesterday';
-      } else {
-        final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; 
-        headerText = '${days[date.weekday - 1]}, ${date.day} ${months[date.month - 1]}';
-      }
-
-      if (currentGroupDate != headerText) {
-        listItems.add(headerText);
-        currentGroupDate = headerText;
-      }
-      listItems.add(run);
+    } else {
+      listItems.addAll(filteredRuns);
     }
 
-    final topInset = MediaQuery.of(context).padding.top + kToolbarHeight + kTextTabBarHeight;
-    return RefreshIndicator(
-      color: retroColors.accent,
-      backgroundColor: retroColors.surface,
-      edgeOffset: topInset,
-      onRefresh: context.read<HistoryActivitiesCubit>().refresh,
-      child: ListView.builder(
-        padding: EdgeInsets.only(
-          top: topInset + 2,
-          bottom: MediaQuery.paddingOf(context).bottom + 24,
+    final topInset =
+        MediaQuery.of(context).padding.top +
+        kToolbarHeight +
+        kTextTabBarHeight;
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: YouActivityFilterBar(colors: retroColors),
         ),
-        itemCount: listItems.length,
-        itemBuilder: (context, index) {
-          final item = listItems[index];
-          
-          if (item is String) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (index > 0) Divider(color: retroColors.surface, height: 32),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
-                  child: Text(
-                    item,
-                    style: AppTextStyles.bodyLargeBold(color: retroColors.textPrimary),
-                  ),
-                ),
-              ],
-            );
-          } else if (item is RunIsar) {
-            final achievementsCount = prsAsync.maybeWhen(
-              data: (group) => group.bestEffort.where((pr) => pr.runId == item.clientRunId).length,
-              orElse: () => 0,
-            );
-            
-            final isSelectionMode = context.watch<YouBloc>().state.selected.isNotEmpty;
-            final isSelected = context.watch<YouBloc>().state.selected.contains(item.id);
+        Expanded(
+          child: RefreshIndicator(
+            color: retroColors.accent,
+            backgroundColor: retroColors.surface,
+            onRefresh: context.read<HistoryActivitiesCubit>().refresh,
+            child: filteredRuns.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 48,
+                    ),
+                    children: [
+                      Icon(
+                        PhosphorIcons.magnifyingGlass,
+                        size: 40,
+                        color: retroColors.textDisabled,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No matching activities',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.title(
+                          color: retroColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Try changing your search or filters.',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodyMedium(
+                          color: retroColors.textSecondary,
+                        ),
+                      ),
+                      if (query.hasActiveFilters) ...[
+                        const SizedBox(height: 16),
+                        Center(
+                          child: TextButton(
+                            onPressed: () {
+                              context.read<HapticsCubit>().lightImpact();
+                              context.read<YouActivityFilterBloc>().add(
+                                const ResetActivityFilters(),
+                              );
+                            },
+                            child: Text(
+                              'CLEAR FILTERS',
+                              style: AppTextStyles.labelCaps(
+                                color: retroColors.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.only(
+                      top: 2,
+                      bottom: MediaQuery.paddingOf(context).bottom + 24,
+                    ),
+                    itemCount: listItems.length,
+                    itemBuilder: (context, index) {
+                      final item = listItems[index];
 
-            return ActivityCard(
-              key: ValueKey(item.id),
-              run: item, 
-              achievementsCount: achievementsCount,
-              isSelectionMode: isSelectionMode,
-              isSelected: isSelected,
-              onSelect: () {
-                context.read<YouBloc>().add(ToggleActivitySelection(item.id));
-                context.read<AudioCubit>().playToggleSwitch(); // Audio feedback for toggle
-              },
-              onLongPress: () {
-                if (!isSelectionMode) {
-                  context.read<YouBloc>().add(ToggleActivitySelection(item.id));
-                  context.read<AudioCubit>().playToggleSwitch(); // Audio feedback for toggle
-                  context.read<HapticsCubit>().lightImpact();
-                }
-              },
-            );
-          }
-          
-          return const SizedBox.shrink();
-        },
-      ),
+                      if (item is String) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (index > 0)
+                              Divider(color: retroColors.surface, height: 32),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24.0,
+                                vertical: 8.0,
+                              ),
+                              child: Text(
+                                item,
+                                style: AppTextStyles.bodyLargeBold(
+                                  color: retroColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      } else if (item is RunIsar) {
+                        final achievementsCount = prsAsync.maybeWhen(
+                          data: (group) => group.bestEffort
+                              .where((pr) => pr.runId == item.clientRunId)
+                              .length,
+                          orElse: () => 0,
+                        );
+
+                        final isSelectionMode = context
+                            .watch<YouBloc>()
+                            .state
+                            .selected
+                            .isNotEmpty;
+                        final isSelected = context
+                            .watch<YouBloc>()
+                            .state
+                            .selected
+                            .contains(item.id);
+
+                        return ActivityCard(
+                          key: ValueKey(item.id),
+                          run: item,
+                          achievementsCount: achievementsCount,
+                          isSelectionMode: isSelectionMode,
+                          isSelected: isSelected,
+                          onSelect: () {
+                            context.read<YouBloc>().add(
+                              ToggleActivitySelection(item.id),
+                            );
+                            context
+                                .read<AudioCubit>()
+                                .playToggleSwitch(); // Audio feedback for toggle
+                          },
+                          onLongPress: () {
+                            if (!isSelectionMode) {
+                              context.read<YouBloc>().add(
+                                ToggleActivitySelection(item.id),
+                              );
+                              context
+                                  .read<AudioCubit>()
+                                  .playToggleSwitch(); // Audio feedback for toggle
+                              context.read<HapticsCubit>().lightImpact();
+                            }
+                          },
+                        );
+                      }
+
+                      return const SizedBox.shrink();
+                    },
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }

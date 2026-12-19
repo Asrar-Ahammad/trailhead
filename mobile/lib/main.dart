@@ -1,6 +1,7 @@
 import 'features/stats/data/models/best_effort_cache_isar.dart';
 import 'features/run_tracking/state_management/run_tracking_bloc_heading.dart';
 import 'features/run_tracking/state_management/run_tracking_bloc_permissions.dart';
+import 'features/heatmap/state_management/heatmap_bloc_map.dart';
 import 'features/history/state_management/history_bloc_activity_actions.dart';
 import 'features/history/state_management/history_bloc_route_points.dart';
 import 'features/history/state_management/history_bloc_share_activity.dart';
@@ -143,6 +144,9 @@ void main() async {
           RepositoryProvider<CreatePeriodActivitiesBloc>.value(
             value: (start, end) =>
                 getIt<PeriodActivitiesBloc>(param1: start, param2: end),
+          ),
+          RepositoryProvider<CreateHeatmapBloc>.value(
+            value: () => getIt<HeatmapBloc>(),
           ),
           RepositoryProvider<CreateHistoryRouteBloc>.value(
             value: (id) => getIt<HistoryRouteBloc>(param1: id),

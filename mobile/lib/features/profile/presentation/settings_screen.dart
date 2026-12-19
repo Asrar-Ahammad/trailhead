@@ -482,7 +482,7 @@ class _SettingsScreenState extends State<_SettingsContent> {
                   const SizedBox(height: 28),
                   Center(
                     child: Text(
-                      'TRAILHEAD // v${_appVersion ?? '1.4.0'}',
+                      'TRAILHEAD // v${_appVersion ?? '1.5.0'}',
                       style: AppTextStyles.labelCaps(
                         color: colors.textSecondary.withValues(alpha: 0.6),
                       ),
@@ -796,6 +796,18 @@ class _SettingsScreenState extends State<_SettingsContent> {
           onChanged: (value) {
             context.read<HapticsCubit>().lightImpact();
             _edit(ProfileSetting.backgroundStepTracking, value);
+          },
+          colors: colors,
+        ),
+        SettingsSwitchTile(
+          icon: PhosphorIcons.timer,
+          title: 'Start Countdown',
+          subtitle: 'Show 3-2-1 countdown before an activity starts.',
+          value: settings.startCountdown,
+          onChanged: (value) {
+            context.read<HapticsCubit>().lightImpact();
+            context.read<AudioCubit>().playToggleSwitch();
+            _edit(ProfileSetting.startCountdown, value);
           },
           colors: colors,
         ),

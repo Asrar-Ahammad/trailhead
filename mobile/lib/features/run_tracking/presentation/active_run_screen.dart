@@ -1,7 +1,6 @@
 import 'widgets/run_tracking_widget_location_button.dart';
 import 'widgets/run_tracking_widget_stop_sheet.dart';
 import 'widgets/run_tracking_widget_actions.dart';
-import 'widgets/run_tracking_widget_live_stats.dart';
 import 'widgets/run_tracking_widget_spring_bottom_inset.dart';
 import '../state_management/run_tracking_bloc_workout_actions.dart';
 import 'package:flutter/material.dart';
@@ -145,11 +144,6 @@ class ActiveRunScreen extends StatelessWidget {
                           children: [
                             // Location Button
                             RunLocationButton(colors: colors),
-                            RunLiveStats(
-                              trackerState: trackerState,
-                              colors: colors,
-                            ),
-                            const SizedBox(height: 16),
                             RunActionControls(
                               trackerState: trackerState,
                               colors: colors,

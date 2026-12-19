@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import '../../domain/route_point_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -8,6 +10,7 @@ import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cub
 import '../../../../shared/theme/app_colors.dart';
 import '../../domain/route_polyline_smoother.dart';
 import '../../domain/run_tracking_use_case_calculations.dart';
+import '../../domain/run_tracking_use_case_heading_fusion.dart';
 import '../../state_management/run_tracking_bloc_heading.dart';
 import 'location_markers.dart';
 
@@ -26,7 +29,7 @@ class LiveRunMap extends StatefulWidget {
 }
 
 class _LiveRunMapState extends State<LiveRunMap>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final MapController _mapController = MapController();
   late final HeadingBloc _heading;
   bool? _visible;
@@ -53,6 +56,12 @@ class _LiveRunMapState extends State<LiveRunMap>
   LatLng? _tipFrom;
   LatLng? _tipTo;
   DateTime? _lastFixAt;
+
+  late final Ticker _rotationTicker;
+  Duration _lastRotationTick = Duration.zero;
+  double _currentMapRotation = 0.0;
+  double _targetMapRotation = 0.0;
+  bool _isActivityActive = false;
 
   int _cachedPointCount = -1;
   LatLng? _cachedLastPoint;
@@ -235,6 +244,10 @@ class _LiveRunMapState extends State<LiveRunMap>
       vsync: this,
       duration: const Duration(milliseconds: 1000),
     )..addListener(_onTipTick);
+    _rotationTicker = createTicker(_onRotationTick);
+    final initialStatus = context.read<RunTrackerCubit>().state.status;
+    _isActivityActive =
+        initialStatus == 'running' || initialStatus == 'paused';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Fetch a fresh GPS fix immediately on screen open.
@@ -263,6 +276,62 @@ class _LiveRunMapState extends State<LiveRunMap>
     return widget.initialLocation;
   }
 
+  void _setTargetMapRotation(double degrees, {required bool reduceMotion}) {
+    final normalized = HeadingFusion.normalizeDegrees(degrees);
+    final delta = HeadingFusion.shortestAngleDelta(
+      _currentMapRotation,
+      normalized,
+    );
+    if (delta.abs() < 0.3) return;
+    _targetMapRotation = _currentMapRotation + delta;
+
+    if (reduceMotion) {
+      _rotationTicker.stop();
+      _currentMapRotation = _targetMapRotation;
+      _applyMapRotation(_currentMapRotation);
+      return;
+    }
+
+    if (!_rotationTicker.isActive) {
+      _lastRotationTick = Duration.zero;
+      _rotationTicker.start();
+    }
+  }
+
+  void _onRotationTick(Duration elapsed) {
+    if (!mounted || !_followLocation) {
+      _rotationTicker.stop();
+      return;
+    }
+    final dt = _lastRotationTick == Duration.zero
+        ? 1 / 60.0
+        : ((elapsed - _lastRotationTick).inMicroseconds / 1e6).clamp(
+            0.001,
+            0.05,
+          );
+    _lastRotationTick = elapsed;
+
+    final remaining = _targetMapRotation - _currentMapRotation;
+    if (remaining.abs() < 0.2) {
+      _currentMapRotation = _targetMapRotation;
+      _rotationTicker.stop();
+      _applyMapRotation(_currentMapRotation);
+      return;
+    }
+
+    final t = 1.0 - math.exp(-10.0 * dt);
+    _currentMapRotation += remaining * t;
+    _applyMapRotation(_currentMapRotation);
+  }
+
+  void _applyMapRotation(double degrees) {
+    try {
+      _mapController.rotate(degrees);
+    } catch (_) {
+      // Controller not ready yet — will be handled on next frame.
+    }
+  }
+
   /// Moves the camera to [pos] if it differs from the last centered position.
   void _centerIfNewPosition(LatLng? pos) {
     if (pos == null || !_followLocation) return;
@@ -271,7 +340,7 @@ class _LiveRunMapState extends State<LiveRunMap>
       final zoom = _lastCenteredAt == null
           ? _runningZoom
           : _mapController.camera.zoom;
-      _mapController.move(pos, zoom);
+      _mapController.moveAndRotate(pos, zoom, _currentMapRotation);
       _lastCenteredAt = pos;
     } catch (_) {
       // Controller not ready yet — will be handled on next rebuild.
@@ -280,6 +349,7 @@ class _LiveRunMapState extends State<LiveRunMap>
 
   @override
   void dispose() {
+    _rotationTicker.dispose();
     _heading.close();
     _tipController.removeListener(_onTipTick);
     _tipController.dispose();
@@ -346,6 +416,42 @@ class _LiveRunMapState extends State<LiveRunMap>
               }
             },
           ),
+          BlocListener<RunTrackerCubit, RunTrackerState>(
+            listenWhen: (before, after) => before.status != after.status,
+            listener: (context, trackerState) {
+              final active =
+                  trackerState.status == 'running' ||
+                  trackerState.status == 'paused';
+              _isActivityActive = active;
+              if (!_followLocation) return;
+              final reduceMotion = MediaQuery.disableAnimationsOf(context);
+              if (active) {
+                final heading = _heading.state;
+                if (heading.hasHeading) {
+                  _setTargetMapRotation(
+                    -heading.userHeadingDegrees,
+                    reduceMotion: reduceMotion,
+                  );
+                }
+              } else {
+                _setTargetMapRotation(0.0, reduceMotion: reduceMotion);
+              }
+            },
+          ),
+          BlocListener<HeadingBloc, HeadingState>(
+            listenWhen: (before, after) =>
+                after.hasHeading &&
+                before.userHeadingDegrees != after.userHeadingDegrees,
+            listener: (context, headingState) {
+              if (!_isActivityActive || !_followLocation || _visible == false) {
+                return;
+              }
+              _setTargetMapRotation(
+                -headingState.userHeadingDegrees,
+                reduceMotion: MediaQuery.disableAnimationsOf(context),
+              );
+            },
+          ),
         ],
         child: Builder(builder: _buildMap),
       ),
@@ -357,9 +463,14 @@ class _LiveRunMapState extends State<LiveRunMap>
     _lastCenteredAt = null;
     final position = _currentPosition();
     if (position == null) return;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final desiredRotation = (_isActivityActive && _heading.state.hasHeading)
+        ? -_heading.state.userHeadingDegrees
+        : 0.0;
     try {
       _mapController.move(position, _runningZoom);
       _lastCenteredAt = position;
+      _setTargetMapRotation(desiredRotation, reduceMotion: reduceMotion);
     } catch (_) {
       // The map may still be attaching during a tab change.
     }
@@ -435,9 +546,13 @@ class _LiveRunMapState extends State<LiveRunMap>
               initialCenter: initialCenter,
               initialZoom: initialZoom,
               onPositionChanged: (camera, hasGesture) {
-                if (hasGesture) _followLocation = false;
+                if (hasGesture) {
+                  _followLocation = false;
+                  _rotationTicker.stop();
+                  _currentMapRotation = camera.rotation;
+                }
                 context.read<HeadingBloc>().add(
-                  MapCameraBearingChanged(camera.rotation),
+                  MapCameraBearingChanged(-camera.rotation),
                 );
               },
               // Prevent zooming out to world-wrap level (which duplicates
@@ -474,8 +589,8 @@ class _LiveRunMapState extends State<LiveRunMap>
                           markers: [
                             Marker(
                               point: markerPoint,
-                              width: 56,
-                              height: 56,
+                              width: 72,
+                              height: 72,
                               child: BlocBuilder<HeadingBloc, HeadingState>(
                                 builder: (_, heading) => LocatedMarker(
                                   color: colors.accent,

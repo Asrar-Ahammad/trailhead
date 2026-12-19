@@ -7,6 +7,7 @@ enum ProfileSetting {
   audioCues,
   cueFrequency,
   backgroundStepTracking,
+  startCountdown,
 }
 
 typedef ProfileSettings = ({
@@ -19,6 +20,7 @@ typedef ProfileSettings = ({
   bool audioCues,
   double cueFrequency,
   bool backgroundStepTracking,
+  bool startCountdown,
 });
 
 abstract interface class ProfileSettingsRepository {

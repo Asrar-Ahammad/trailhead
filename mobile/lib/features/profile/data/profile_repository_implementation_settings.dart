@@ -21,6 +21,7 @@ class ProfileSettingsPreferences implements ProfileSettingsRepository {
       cueFrequency: frequency == 0.5 ? 0.5 : 1.0,
       backgroundStepTracking:
           preferences.getBool('background_step_tracking_enabled') ?? true,
+      startCountdown: preferences.getBool('start_countdown_enabled') ?? true,
     );
   }
 
@@ -57,6 +58,10 @@ class ProfileSettingsPreferences implements ProfileSettingsRepository {
       ),
       ProfileSetting.backgroundStepTracking => preferences.setBool(
         'background_step_tracking_enabled',
+        value as bool,
+      ),
+      ProfileSetting.startCountdown => preferences.setBool(
+        'start_countdown_enabled',
         value as bool,
       ),
       ProfileSetting.restDays => _saveRestDays(value as int, updatedAt!),

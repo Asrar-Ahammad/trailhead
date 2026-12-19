@@ -1,26 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/features/shoes/domain/shoes_repository_inventory.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
-import 'package:trailhead_mobile/shared/widgets/pressable_scale.dart';
 import 'package:trailhead_mobile/shared/widgets/shoe_photo.dart';
 
 /// Spotlight hero header for [ShoeDashboardScreen], preserving the [Hero]
-/// transition from [ShoeInventoryCard] and providing tactile photo/edit actions.
+/// transition from [ShoeInventoryCard].
 class ShoeDetailHero extends StatelessWidget {
   const ShoeDetailHero({
     super.key,
     required this.shoe,
     required this.colors,
     required this.processing,
-    required this.onPickPhoto,
   });
 
   final ShoeGear shoe;
   final AppColors colors;
   final bool processing;
-  final VoidCallback onPickPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -36,57 +32,24 @@ class ShoeDetailHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: AppTextStyles.retroLabel(
-                    color: statusColor,
-                  ).copyWith(fontSize: 11),
-                ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 5,
               ),
-              PressableScale(
-                onTap: processing ? null : onPickPhoto,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceRaised,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        PhosphorIcons.camera,
-                        size: 14,
-                        color: colors.accent,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        shoe.imageUrl == null ? 'ADD PHOTO' : 'UPDATE',
-                        style: AppTextStyles.labelCaps(
-                          color: colors.textPrimary,
-                        ).copyWith(fontSize: 10),
-                      ),
-                    ],
-                  ),
-                ),
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(8),
               ),
-            ],
+              child: Text(
+                statusLabel,
+                style: AppTextStyles.retroLabel(
+                  color: statusColor,
+                ).copyWith(fontSize: 11),
+              ),
+            ),
           ),
           const SizedBox(height: 18),
           Center(

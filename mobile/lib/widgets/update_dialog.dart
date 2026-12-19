@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:trailhead_mobile/services/update_service.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
@@ -228,9 +229,51 @@ class _UpdateDialogState extends State<UpdateDialog> {
               border: Border.all(color: colors.border),
             ),
             child: SingleChildScrollView(
-              child: Text(
-                widget.info.notes,
-                style: AppTextStyles.bodyMedium(color: colors.textSecondary),
+              child: MarkdownBody(
+                data: widget.info.notes,
+                selectable: false,
+                onTapLink: (_, href, _) {
+                  if (href == null) return;
+                  final uri = Uri.tryParse(href);
+                  if (uri != null) {
+                    launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
+                styleSheet: MarkdownStyleSheet(
+                  p: AppTextStyles.bodyMedium(color: colors.textSecondary),
+                  strong: AppTextStyles.bodyMediumBold(
+                    color: colors.textPrimary,
+                  ),
+                  em: AppTextStyles.bodyMedium(
+                    color: colors.textSecondary,
+                  ).copyWith(fontStyle: FontStyle.italic),
+                  h1: AppTextStyles.title(color: colors.textPrimary),
+                  h2: AppTextStyles.bodyLargeBold(color: colors.textPrimary),
+                  h3: AppTextStyles.bodyMediumBold(color: colors.textPrimary),
+                  listBullet: AppTextStyles.bodyMedium(color: colors.accent),
+                  a: AppTextStyles.bodyMedium(color: colors.accent).copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationColor: colors.accent,
+                  ),
+                  code: AppTextStyles.label(color: colors.textPrimary).copyWith(
+                    backgroundColor: colors.surface,
+                  ),
+                  codeblockDecoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: colors.border),
+                  ),
+                  blockquoteDecoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: colors.accent, width: 3),
+                    ),
+                  ),
+                  horizontalRuleDecoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: colors.border),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

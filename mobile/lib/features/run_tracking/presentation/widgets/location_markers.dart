@@ -111,7 +111,7 @@ class _LocatedMarkerState extends State<LocatedMarker>
       isGpsHeading: widget.isGpsHeading,
     );
     return CustomPaint(
-      size: const Size(56, 56),
+      size: const Size(72, 72),
       painter: _StaticDotPainter(
         color: widget.color,
         headingRadians: _currentRadians,
@@ -138,19 +138,21 @@ class _StaticDotPainter extends CustomPainter {
     const dotOuterRadius = 9.0;
     const dotInnerRadius = 5.8;
 
-    // Soft directional field-of-view cone + tiny arrow (0 rad = North).
+    // Soft Strava-style directional cone gradient (0 rad = North).
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(headingRadians);
 
-    const coneRadius = 26.0;
+    const coneRadius = 34.0;
     final coneRect = Rect.fromCircle(center: Offset.zero, radius: coneRadius);
     final conePaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          color.withValues(alpha: 0.30),
+          color.withValues(alpha: 0.52),
+          color.withValues(alpha: 0.24),
           color.withValues(alpha: 0.0),
         ],
+        stops: const [0.0, 0.55, 1.0],
       ).createShader(coneRect);
     canvas.drawArc(
       coneRect,
@@ -158,32 +160,6 @@ class _StaticDotPainter extends CustomPainter {
       coneHalfAngleRadians * 2,
       true,
       conePaint,
-    );
-
-    final tipY = -dotOuterRadius - 6.0;
-    final baseY = -dotOuterRadius - 0.5;
-    const halfWidth = 4.2;
-
-    final arrowPath = Path()
-      ..moveTo(0, tipY)
-      ..lineTo(halfWidth, baseY)
-      ..lineTo(0, baseY - 1.4)
-      ..lineTo(-halfWidth, baseY)
-      ..close();
-
-    canvas.drawPath(
-      arrowPath,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawPath(
-      arrowPath,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill,
     );
     canvas.restore();
 

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:trailhead_mobile/features/goals/domain/goals_repository_targets.dart';
+import 'package:trailhead_mobile/features/heatmap/presentation/widgets/heatmap_widget_preview_card.dart';
 import 'package:trailhead_mobile/features/predictions/presentation/predictions_screen_race_predictions.dart';
 import 'package:trailhead_mobile/features/run_tracking/application/run_format_utils.dart';
 import 'package:trailhead_mobile/features/run_tracking/data/models/run_isar.dart';
@@ -80,6 +81,8 @@ class _ProgressTabState extends State<ProgressTab> {
               setState(() => _range = next);
             },
           ),
+          const SizedBox(height: 16),
+          HeatmapPreviewCard(colors: colors),
           const SizedBox(height: 16),
           _TrendSwitchBar(
             colors: colors,

@@ -50,6 +50,7 @@ class UpdateProfileSettings {
       case ProfileSetting.birthDate:
       case ProfileSetting.gender:
       case ProfileSetting.audioCues:
+      case ProfileSetting.startCountdown:
         await repository.write(setting, input);
     }
   }

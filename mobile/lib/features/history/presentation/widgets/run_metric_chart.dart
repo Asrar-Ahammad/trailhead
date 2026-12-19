@@ -18,6 +18,13 @@ class ChartDataPoint {
 
 enum MetricType { pace, cadence, elevation }
 
+typedef _DistanceScale = ({
+  double intervalKm,
+  double factorFromKm,
+  String unitLabel,
+  int decimals,
+});
+
 class RunMetricChart extends StatefulWidget {
   final String title;
   final MetricType type;
@@ -43,6 +50,57 @@ class _RunMetricChartState extends State<RunMetricChart> {
 
   double _plotValue(double value) =>
       widget.type == MetricType.pace ? -value : value;
+
+  _DistanceScale _distanceScale(double minX, double maxX, bool useMiles) {
+    final spanKm = maxX - minX;
+    final useMeters = !useMiles && spanKm < 1.0;
+    final factorFromKm = useMeters ? 1000.0 : (useMiles ? 1 / 1.60934 : 1.0);
+    final unitLabel = useMeters ? 'm' : RunFormatUtils.getUnitString(useMiles);
+
+    final spanDisplay = spanKm * factorFromKm;
+    if (spanDisplay <= 0) {
+      return (
+        intervalKm: 1.0 / factorFromKm,
+        factorFromKm: factorFromKm,
+        unitLabel: unitLabel,
+        decimals: useMeters ? 0 : 1,
+      );
+    }
+
+    final raw = spanDisplay / 5;
+    final magnitude = pow(10, (log(raw) / ln10).floor()).toDouble();
+    final normalized = raw / magnitude;
+    final niceStep = normalized <= 1
+        ? magnitude
+        : normalized <= 2
+        ? 2 * magnitude
+        : normalized <= 5
+        ? 5 * magnitude
+        : 10 * magnitude;
+
+    final decimals = useMeters || niceStep >= 1
+        ? 0
+        : niceStep >= 0.1
+        ? 1
+        : 2;
+
+    return (
+      intervalKm: niceStep / factorFromKm,
+      factorFromKm: factorFromKm,
+      unitLabel: unitLabel,
+      decimals: decimals,
+    );
+  }
+
+  String _formatAxisDistance(double valueKm, _DistanceScale scale) {
+    final value = valueKm * scale.factorFromKm;
+    final number = scale.decimals == 0
+        ? value.round().toString()
+        : value
+              .toStringAsFixed(scale.decimals)
+              .replaceFirst(RegExp(r'\.?0+$'), '');
+    return '$number ${scale.unitLabel}';
+  }
 
   String _getTooltipMessage(MetricType type) {
     switch (type) {
@@ -82,6 +140,9 @@ class _RunMetricChartState extends State<RunMetricChart> {
     final minX = spots.map((spot) => spot.x).reduce(min);
     final maxX = spots.map((spot) => spot.x).reduce(max);
     final xPadding = max((maxX - minX) * 0.04, 0.02);
+    final chartMinX = max(0.0, minX - xPadding);
+    final chartMaxX = maxX + xPadding;
+    final distanceScale = _distanceScale(chartMinX, chartMaxX, useMiles);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,8 +237,8 @@ class _RunMetricChartState extends State<RunMetricChart> {
                   },
                 ),
               ),
-              minX: max(0, minX - xPadding),
-              maxX: maxX + xPadding,
+              minX: chartMinX,
+              maxX: chartMaxX,
               minY: minY - yPadding,
               maxY: maxY + yPadding,
               gridData: FlGridData(
@@ -199,7 +260,7 @@ class _RunMetricChartState extends State<RunMetricChart> {
                 leftTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 48,
+                    reservedSize: 60,
                     minIncluded: false,
                     maxIncluded: false,
                     getTitlesWidget: (value, meta) {
@@ -210,14 +271,18 @@ class _RunMetricChartState extends State<RunMetricChart> {
                         final seconds = (-value).round();
                         final m = seconds ~/ 60;
                         final s = seconds % 60;
-                        text = '$m:${s.toString().padLeft(2, '0')}';
+                        text = '$m:${s.toString().padLeft(2, '0')} /km';
+                      } else if (widget.type == MetricType.cadence) {
+                        text = '${value.round()} spm';
                       } else {
-                        text = value.round().toString();
+                        text = '${value.round()} m';
                       }
                       return Padding(
                         padding: const EdgeInsets.only(right: 8.0),
                         child: Text(
                           text,
+                          maxLines: 1,
+                          softWrap: false,
                           style: AppTextStyles.label(color: colors.textSecondary).copyWith(fontSize: 10),
                           textAlign: TextAlign.right,
                         ),
@@ -231,14 +296,25 @@ class _RunMetricChartState extends State<RunMetricChart> {
                     reservedSize: 28,
                     minIncluded: false,
                     maxIncluded: false,
-                    interval: max((maxX - minX) / 4, 0.5),
+                    interval: distanceScale.intervalKm,
                     getTitlesWidget: (value, meta) {
-                      if (value == meta.max || value == meta.min || value == 0) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 8.0),
+                      if (value == meta.max || value == meta.min || value <= 0) {
+                        return const SizedBox.shrink();
+                      }
+                      return SideTitleWidget(
+                        meta: meta,
+                        space: 6,
+                        fitInside: SideTitleFitInsideData.fromTitleMeta(
+                          meta,
+                          distanceFromEdge: 0,
+                        ),
                         child: Text(
-                          '${RunFormatUtils.formatDistance(value * 1000, useMiles)} ${RunFormatUtils.getUnitString(useMiles)}',
-                          style: AppTextStyles.label(color: colors.textSecondary).copyWith(fontSize: 10),
+                          _formatAxisDistance(value, distanceScale),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: AppTextStyles.label(
+                            color: colors.textSecondary,
+                          ).copyWith(fontSize: 10),
                         ),
                       );
                     },

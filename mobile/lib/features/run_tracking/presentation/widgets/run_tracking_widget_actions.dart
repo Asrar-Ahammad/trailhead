@@ -18,6 +18,7 @@ import 'package:trailhead_mobile/features/shoes/presentation/shoe_management_scr
 import 'package:trailhead_mobile/features/shoes/domain/shoes_repository_inventory.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'run_tracking_widget_live_stats.dart';
 import 'run_tracking_widget_target_pace_sheet.dart';
 
 Future<void> _maybePromptWeightAndStart(
@@ -38,10 +39,12 @@ Future<void> _maybePromptWeightAndStart(
     );
   }
 
-  // Once weight prompt is handled (or if weight already exists), run countdown then start run
+  // Once weight prompt is handled (or if weight already exists), optionally run countdown then start run
   if (context.mounted) {
-    await CountdownOverlay.show(context);
-    if (!context.mounted) return;
+    if (actions.countdownEnabled) {
+      await CountdownOverlay.show(context);
+      if (!context.mounted) return;
+    }
     context.read<AudioCubit>().playRunStart();
     notifier.startRun();
   }
@@ -335,8 +338,17 @@ class RunActionControlsState extends State<RunActionControls> {
                 if (isIdle) ...[
                   _buildShoeSelector(context, colors, trackerState),
                   const SizedBox(height: 16),
+                ] else ...[
+                  RunLiveStats(
+                    trackerState: trackerState,
+                    colors: colors,
+                    embedded: true,
+                  ),
+                  Divider(
+                    color: colors.border.withValues(alpha: 0.4),
+                    height: 24,
+                  ),
                 ],
-                if (!isIdle) const SizedBox(height: 12),
 
                 SizedBox(
                   width: double.infinity,

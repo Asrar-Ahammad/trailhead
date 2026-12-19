@@ -5,6 +5,9 @@ import '../../features/run_tracking/data/run_tracking_service_heading.dart';
 import '../../features/run_tracking/domain/run_tracking_repository_heading.dart';
 import '../../features/run_tracking/state_management/run_tracking_bloc_heading.dart';
 import '../../features/run_tracking/state_management/run_tracking_bloc_permissions.dart';
+import '../../features/heatmap/data/heatmap_repository_implementation_routes.dart';
+import '../../features/heatmap/domain/heatmap_repository_routes.dart';
+import '../../features/heatmap/state_management/heatmap_bloc_map.dart';
 import '../../features/history/state_management/history_bloc_activity_actions.dart';
 import '../../features/history/state_management/history_bloc_route_points.dart';
 import '../../features/history/data/history_repository_implementation_share_image.dart';
@@ -113,6 +116,7 @@ class FeatureModule {
     _registerHistory(getIt);
     _registerStats(getIt);
     _registerYou(getIt);
+    _registerHeatmap(getIt);
     _registerRunTracking(getIt);
     _registerWeather(getIt);
     getIt.registerLazySingleton<WeeklyReportService>(
@@ -409,6 +413,13 @@ class FeatureModule {
     getIt.registerLazySingleton<NotificationsRepository>(
       () => NotificationsRepositoryImplementation(getIt()),
     );
+  }
+
+  static void _registerHeatmap(GetIt getIt) {
+    getIt.registerLazySingleton<HeatmapRepository>(
+      () => HeatmapRepositoryImplementation(getIt()),
+    );
+    getIt.registerFactory<HeatmapBloc>(() => HeatmapBloc(getIt()));
   }
 
   static void _registerPredictions(GetIt getIt) {

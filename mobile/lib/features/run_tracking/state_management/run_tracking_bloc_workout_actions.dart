@@ -49,6 +49,7 @@ class WorkoutActionsBloc extends Bloc<WorkoutAction, WorkoutActionState> {
 
   final ProfileSettingsRepository profile;
   bool get needsWeight => profile.read().weight == null;
+  bool get countdownEnabled => profile.read().startCountdown;
 
   Future<void> saveWeight(String input) =>
       profile.write(ProfileSetting.weight, parseTrackingWeight(input));
