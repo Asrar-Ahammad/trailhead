@@ -1,3 +1,4 @@
+import '../../stats/data/best_effort_cache.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -15,17 +16,36 @@ import '../../stats/data/models/weekly_report_isar.dart';
 import 'data_management_request_model_restore.dart';
 import 'data_management_response_model_restore.dart';
 
+Future<Map<String, dynamic>> _decodeBackup(String path) async =>
+    jsonDecode(await File(path).readAsString()) as Map<String, dynamic>;
+
 class DataImportService {
   final Isar isar;
   final SharedPreferences _preferences;
 
   DataImportService(this.isar, this._preferences);
 
+  // Keep one outer transaction for rollback even when a later page is invalid.
+  Future<void> _restoreRows<T>(
+    List<dynamic> rows,
+    IsarCollection<T> collection,
+    T Function(dynamic row) decode,
+  ) async {
+    final batch = <T>[];
+    for (final row in rows) {
+      batch.add(decode(row));
+      if (batch.length == 1024) {
+        await collection.putAll(batch);
+        batch.clear();
+      }
+    }
+    if (batch.isNotEmpty) await collection.putAll(batch);
+  }
+
   Future<RestoreBackupResponseModel> restore(
     RestoreBackupRequestModel request,
   ) async {
-    final content = await File(request.path).readAsString();
-    final data = await compute(jsonDecode, content) as Map<String, dynamic>;
+    final data = await compute(_decodeBackup, request.path);
 
     if (data['version'] != 1) {
       throw const FormatException('Unsupported file version');
@@ -84,9 +104,9 @@ class DataImportService {
         final clientShoeId = s['clientShoeId'] as String?;
         final existing = (!request.overwrite && clientShoeId != null)
             ? await isar.shoeIsars
-                .filter()
-                .clientShoeIdEqualTo(clientShoeId)
-                .findFirst()
+                  .filter()
+                  .clientShoeIdEqualTo(clientShoeId)
+                  .findFirst()
             : null;
         final shoe = (existing ?? ShoeIsar())
           ..clientShoeId = clientShoeId
@@ -101,10 +121,16 @@ class DataImportService {
         await isar.shoeIsars.put(shoe);
       }
 
+      // Restore the supplied rankings as-is. Never reuse scores from before
+      // the restore when records are refreshed or the app next starts.
+      await BestEffortCache.invalidate(isar, all: true);
+
       // Import runs
       final runsList = data['runs'] as List<dynamic>? ?? [];
-      for (final r in runsList) {
-        final run = RunIsar()
+      await _restoreRows(
+        runsList,
+        isar.runIsars,
+        (r) => RunIsar()
           ..clientRunId = r['clientRunId']
           ..clientShoeId = r['clientShoeId']
           ..title = r['title']
@@ -128,14 +154,15 @@ class DataImportService {
           ..subjectiveEffort = r['subjectiveEffort']
           ..conditions = r['conditions']
           ..weatherTemp = (r['weatherTemp'] as num?)?.toDouble()
-          ..weatherCode = (r['weatherCode'] as num?)?.toDouble();
-        await isar.runIsars.put(run);
-      }
+          ..weatherCode = (r['weatherCode'] as num?)?.toDouble(),
+      );
 
       // Import points
       final pointsList = data['points'] as List<dynamic>? ?? [];
-      for (final p in pointsList) {
-        final pt = RunPointIsar()
+      await _restoreRows(
+        pointsList,
+        isar.runPointIsars,
+        (p) => RunPointIsar()
           ..clientRunId = p['clientRunId']
           ..lat = (p['lat'] as num).toDouble()
           ..lng = (p['lng'] as num).toDouble()
@@ -147,14 +174,15 @@ class DataImportService {
           ..speed = (p['speed'] as num?)?.toDouble()
           ..cadence = p['cadence'] as int?
           ..isPaused = p['isPaused'] as bool? ?? false
-          ..sequence = p['sequence'] as int;
-        await isar.runPointIsars.put(pt);
-      }
+          ..sequence = p['sequence'] as int,
+      );
 
       // Import daily steps
       final stepsList = data['steps'] as List<dynamic>? ?? [];
-      for (final st in stepsList) {
-        final steps = DailyStepsIsar()
+      await _restoreRows(
+        stepsList,
+        isar.dailyStepsIsars,
+        (st) => DailyStepsIsar()
           ..dateKey = st['dateKey']
           ..steps = st['steps'] ?? 0
           ..hourlySteps = List<int>.from(
@@ -163,14 +191,15 @@ class DataImportService {
           ..lastPedometerValue = st['lastPedometerValue'] ?? 0
           ..lastUpdated = st['lastUpdated'] != null
               ? DateTime.parse(st['lastUpdated'])
-              : null;
-        await isar.dailyStepsIsars.put(steps);
-      }
+              : null,
+      );
 
       // Import personal records
       final prList = data['personalRecords'] as List<dynamic>? ?? [];
-      for (final p in prList) {
-        final pr = PersonalRecordIsar()
+      await _restoreRows(
+        prList,
+        isar.personalRecordIsars,
+        (p) => PersonalRecordIsar()
           ..category = p['category']
           ..runId = p['runId']
           ..value = (p['value'] as num?)?.toDouble()
@@ -179,14 +208,15 @@ class DataImportService {
               : null
           ..rank = p['rank'] as int?
           ..source = p['source']
-          ..proofUrl = p['proofUrl'];
-        await isar.personalRecordIsars.put(pr);
-      }
+          ..proofUrl = p['proofUrl'],
+      );
 
       // Import weekly reports
       final reportsList = data['weeklyReports'] as List<dynamic>? ?? [];
-      for (final rep in reportsList) {
-        final report = WeeklyReportIsar()
+      await _restoreRows(
+        reportsList,
+        isar.weeklyReportIsars,
+        (rep) => WeeklyReportIsar()
           ..year = rep['year']
           ..weekNumber = rep['weekNumber']
           ..startDate = rep['startDate'] != null
@@ -204,9 +234,8 @@ class DataImportService {
           ..avgPaceSPerKm = (rep['avgPaceSPerKm'] as num?)?.toDouble()
           ..avgCadenceSpm = (rep['avgCadenceSpm'] as num?)?.toDouble()
           ..avgStrideLengthM = (rep['avgStrideLengthM'] as num?)?.toDouble()
-          ..dailyStatsJson = rep['dailyStatsJson'];
-        await isar.weeklyReportIsars.put(report);
-      }
+          ..dailyStatsJson = rep['dailyStatsJson'],
+      );
 
       // Import goals
       final goalsList = data['goals'] as List<dynamic>? ?? [];
@@ -218,7 +247,8 @@ class DataImportService {
         final goal = (existing ?? GoalIsar())
           ..key = key
           ..dailyGoalMetric = (g['dailyGoalMetric'] as String?) ?? 'steps'
-          ..dailyGoalTarget = (g['dailyGoalTarget'] as num?)?.toDouble() ?? 5000.0
+          ..dailyGoalTarget =
+              (g['dailyGoalTarget'] as num?)?.toDouble() ?? 5000.0
           ..monthlyGoalMetric = (g['monthlyGoalMetric'] as String?) ?? 'steps'
           ..monthlyGoalTarget =
               (g['monthlyGoalTarget'] as num?)?.toDouble() ?? 150000.0;

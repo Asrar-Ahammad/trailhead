@@ -20,7 +20,32 @@ class YouGpxImportService {
     YouGpxImportRequestModel request,
   ) async {
     var importedCount = 0;
-    final failedFiles = <String>[];
+    final failed = <int>{};
+    final pending = <({int index, ImportedRun item})>[];
+    var pointCount = 0;
+
+    Future<void> flush() async {
+      if (pending.isEmpty) return;
+      try {
+        await _historyRepository.insertImportedRuns([
+          for (final entry in pending) entry.item,
+        ]);
+        importedCount += pending.length;
+      } catch (_) {
+        // A bad file must not roll back other files in the same batch.
+        for (final entry in pending) {
+          try {
+            await _historyRepository.insertImportedRuns([entry.item]);
+            importedCount++;
+          } catch (_) {
+            failed.add(entry.index);
+          }
+        }
+      }
+      pending.clear();
+      pointCount = 0;
+    }
+
     final batchTimestamp = DateTime.now().microsecondsSinceEpoch;
 
     for (var i = 0; i < request.filePaths.length; i++) {
@@ -66,16 +91,23 @@ class YouGpxImportService {
             )
             .toList(growable: false);
 
-        await _historyRepository.saveRun(run, points);
-        importedCount++;
+        if (pointCount + points.length > 8192) await flush();
+        pending.add((index: i, item: (run: run, points: points)));
+        pointCount += points.length;
+        if (pending.length >= 12 || pointCount >= 8192) await flush();
       } catch (_) {
-        failedFiles.add(fileName);
+        failed.add(i);
       }
     }
 
+    await flush();
+    if (importedCount > 0) await _historyRepository.finishImport();
     return YouGpxImportResponseModel(
       importedCount: importedCount,
-      failedFiles: failedFiles,
+      failedFiles: [
+        for (final index in failed.toList()..sort())
+          _fileNameFromPath(request.filePaths[index]),
+      ],
     );
   }
 

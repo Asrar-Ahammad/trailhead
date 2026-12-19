@@ -44,9 +44,11 @@ class _OnboardingTrackingPreviewCard extends StatelessWidget {
                 children: [
                   _PulseDot(color: colors.success, animate: isActive),
                   const SizedBox(width: 8),
-                  Text(
-                    'GPS LOCKED',
-                    style: AppTextStyles.labelCaps(color: colors.success),
+                  Flexible(
+                    child: Text(
+                      'GPS LOCKED',
+                      style: AppTextStyles.labelCaps(color: colors.success),
+                    ),
                   ),
                 ],
               ),

@@ -4,7 +4,7 @@ import 'models/run_point_isar.dart';
 
 Future<List<RunPointIsar>> readRecordedRoute(Isar isar, String runId) async =>
     orderRecordedRoute(
-      await isar.runPointIsars.filter().clientRunIdEqualTo(runId).findAll(),
+      await isar.runPointIsars.where().clientRunIdEqualTo(runId).findAll(),
     );
 
 List<RunPointIsar> orderRecordedRoute(Iterable<RunPointIsar> points) =>

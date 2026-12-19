@@ -59,6 +59,14 @@ void main() {
   });
 
   group('HeadingBloc', () {
+    test('immediate disposal cannot leave a queued heading subscription', () async {
+      final repo = _FakeHeadingRepository();
+      final bloc = HeadingBloc(repo)..add(const StartHeadingTracking());
+      await bloc.close();
+      expect(repo.controller.hasListener, isFalse);
+      await repo.controller.close();
+    });
+
     test('computes pointerRotation relative to map camera bearing and cancels on close', () async {
       final repo = _FakeHeadingRepository();
       final bloc = HeadingBloc(repo)..add(const StartHeadingTracking());
@@ -75,6 +83,14 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       // 30 - 45 = -15 -> normalized to 345
       expect(bloc.state.pointerRotationDegrees, 345);
+
+      bloc.add(const StopHeadingTracking());
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.controller.hasListener, isFalse);
+      bloc.add(const StartHeadingTracking());
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.controller.hasListener, isTrue);
+      expect(bloc.state.mapCameraBearingDegrees, 45);
 
       await bloc.close();
       expect(repo.controller.hasListener, isFalse);

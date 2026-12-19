@@ -1,3 +1,4 @@
+import '../../run_tracking/domain/route_point_view.dart';
 import 'dart:math';
 import 'package:latlong2/latlong.dart';
 import 'package:trailhead_mobile/features/run_tracking/domain/run_tracking_use_case_calculations.dart';
@@ -459,14 +460,16 @@ class FlyoverTimeline {
     );
   }
 
-  /// Returns the subset of route points up to [progress], appending the interpolated position.
-  List<LatLng> getTraveledPoints(double progress) {
-    if (fullRoutePoints.isEmpty) return const [];
-    if (progress <= 0.0) return [fullRoutePoints.first];
-    if (progress >= 1.0) return fullRoutePoints;
-
-    int low = 0;
-    int high = rawSamples.length - 1;
+  /// Share the interpolation and range search between both map layers.
+  ({List<LatLng> traveled, List<LatLng> remaining}) routeAt(
+    double progress, {LatLng? position}
+  ) {
+    final route = fullRoutePoints;
+    if (route.isEmpty) return (traveled: const <LatLng>[], remaining: const <LatLng>[]);
+    if (progress <= 0) return (traveled: [route.first], remaining: route);
+    if (progress >= 1) return (traveled: route, remaining: const <LatLng>[]);
+    var low = 0;
+    var high = rawSamples.length - 1;
     while (low < high - 1) {
       final mid = (low + high) >> 1;
       if (rawSamples[mid].progress <= progress) {
@@ -475,37 +478,15 @@ class FlyoverTimeline {
         high = mid;
       }
     }
-
-    final result = fullRoutePoints.sublist(0, low + 1);
-    final currentSample = sampleAt(progress);
-    result.add(currentSample.point);
-    return result;
+    final tip = [position ?? sampleAt(progress).point];
+    return (
+      traveled: RoutePointView(route, end: low + 1, after: tip),
+      remaining: RoutePointView(route, start: high, before: tip),
+    );
   }
 
-  /// Returns the forward (untraveled) subset of route points from [progress] to finish.
-  List<LatLng> getRemainingPoints(double progress) {
-    if (fullRoutePoints.isEmpty) return const [];
-    if (progress >= 1.0) return const [];
-    if (progress <= 0.0) return fullRoutePoints;
-
-    int low = 0;
-    int high = rawSamples.length - 1;
-    while (low < high - 1) {
-      final mid = (low + high) >> 1;
-      if (rawSamples[mid].progress <= progress) {
-        low = mid;
-      } else {
-        high = mid;
-      }
-    }
-
-    final currentSample = sampleAt(progress);
-    final result = <LatLng>[currentSample.point];
-    if (high < fullRoutePoints.length) {
-      result.addAll(fullRoutePoints.sublist(high));
-    }
-    return result;
-  }
+  List<LatLng> getTraveledPoints(double progress) => routeAt(progress).traveled;
+  List<LatLng> getRemainingPoints(double progress) => routeAt(progress).remaining;
 
   static double _calculateBearing(double lat1, double lon1, double lat2, double lon2) {
     final dLon = (lon2 - lon1) * pi / 180.0;

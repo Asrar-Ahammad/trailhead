@@ -12,7 +12,6 @@ import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cub
 import '../application/run_format_utils.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'post_run_summary_screen.dart';
-import 'package:latlong2/latlong.dart';
 import 'widgets/live_run_map.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_text_styles.dart';
@@ -52,7 +51,10 @@ class ActiveRunScreen extends StatelessWidget {
   );
 
   Widget _buildActiveRun(BuildContext context) {
-    final trackerState = context.watch<RunTrackerCubit>().state;
+    final visible = TickerMode.valuesOf(context).enabled;
+    final trackerState = context.select(
+      (RunTrackerCubit tracker) => visible ? tracker.state : null,
+    ) ?? context.read<RunTrackerCubit>().state;
     final colors = Theme.of(context).extension<AppColors>()!;
     final mediaQuery = MediaQuery.of(context);
     final isRunning = trackerState.status == 'running';
@@ -69,19 +71,12 @@ class ActiveRunScreen extends StatelessWidget {
       body: Stack(
         children: [
           // Background Map (Shifted up to center point above cards)
-          Positioned(
+          const Positioned(
             top: -300,
             bottom: 0,
             left: 0,
             right: 0,
-            child: LiveRunMap(
-              initialLocation: trackerState.initialPosition != null
-                  ? LatLng(
-                      trackerState.initialPosition!.latitude,
-                      trackerState.initialPosition!.longitude,
-                    )
-                  : null,
-            ),
+            child: LiveRunMap(),
           ),
 
           // Floating Elements overlay

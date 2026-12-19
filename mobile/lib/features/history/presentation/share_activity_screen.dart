@@ -215,26 +215,38 @@ class _ShareActivityScreenState extends State<ShareActivityScreen> {
                 ),
               ],
             ),
-            body: Column(
-              children: [
-                Expanded(
-                  child: RepaintBoundary(
-                    child: ShareActivityCanvas(
-                      previewKey: _previewKey,
-                      run: widget.run,
-                      points: widget.points,
-                      maxElevationM: widget.maxElevationM,
-                      state: state,
-                      mapTilesLoadedNotifier: _mapTilesLoaded,
+            body: LayoutBuilder(
+              builder: (context, bounds) => Column(
+                children: [
+                  Expanded(
+                    child: RepaintBoundary(
+                      child: ShareActivityCanvas(
+                        previewKey: _previewKey,
+                        run: widget.run,
+                        points: widget.points,
+                        maxElevationM: widget.maxElevationM,
+                        state: state,
+                        mapTilesLoadedNotifier: _mapTilesLoaded,
+                      ),
                     ),
                   ),
-                ),
-                ShareActivityToolbar(
-                  state: state,
-                  hasRoutePoints: widget.points.length >= 2,
-                  onPickPhoto: (source) => _pickPhoto(context, source),
-                ),
-              ],
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      // Reserve the 160px card plus the canvas padding and border.
+                      // On short displays let the scrollable dock use up to 55%.
+                      maxHeight: (bounds.maxHeight - 206).clamp(
+                        bounds.maxHeight * 0.55,
+                        bounds.maxHeight,
+                      ),
+                    ),
+                    child: ShareActivityToolbar(
+                      state: state,
+                      hasRoutePoints: widget.points.length >= 2,
+                      onPickPhoto: (source) => _pickPhoto(context, source),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },

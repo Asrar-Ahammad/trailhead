@@ -153,12 +153,17 @@ class _ShareActivityCanvasState extends State<ShareActivityCanvas> {
                     else
                       LayoutBuilder(
                         builder: (context, constraints) {
-                          final maxSafeW = constraints.maxWidth - 24.0;
-                          final maxSafeH = constraints.maxHeight - 24.0;
-                          final targetW = (maxSafeW * state.overlayScale).clamp(
-                            160.0,
-                            maxSafeW,
+                          final maxSafeW = math.max<double>(
+                            0.0,
+                            constraints.maxWidth - 24.0,
                           );
+                          final maxSafeH = math.max<double>(
+                            0.0,
+                            constraints.maxHeight - 24.0,
+                          );
+                          final targetW = (maxSafeW * state.overlayScale)
+                              .clamp(math.min(160.0, maxSafeW), maxSafeW)
+                              .toDouble();
                           final bloc = context.read<ShareActivityBloc>();
 
                           final overlayCard = ConstrainedBox(
@@ -175,7 +180,7 @@ class _ShareActivityCanvasState extends State<ShareActivityCanvas> {
                                 maxElevationM: widget.maxElevationM,
                                 state: state,
                                 useMiles: useMiles,
-                                cardWidth: targetW,
+                                cardWidth: math.max(160.0, targetW),
                               ),
                             ),
                           );
@@ -542,27 +547,30 @@ class _ShareOverlayCard extends StatelessWidget {
             ),
           ],
           SizedBox(height: 8.0 * scale),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                distanceStr,
-                style: AppTextStyles.displayLarge(
-                  color: primaryTextColor,
-                ).copyWith(
-                  fontSize: (44.0 * scale).clamp(28.0, 48.0),
-                  height: 0.95,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  distanceStr,
+                  style: AppTextStyles.displayLarge(color: primaryTextColor)
+                      .copyWith(
+                        fontSize: (44.0 * scale).clamp(28.0, 48.0),
+                        height: 0.95,
+                      ),
                 ),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                unitStr,
-                style: AppTextStyles.retroLabel(
-                  color: secondaryTextColor,
-                ).copyWith(fontSize: (11.0 * scale).clamp(9.0, 12.0)),
-              ),
-            ],
+                const SizedBox(width: 5),
+                Text(
+                  unitStr,
+                  style: AppTextStyles.retroLabel(
+                    color: secondaryTextColor,
+                  ).copyWith(fontSize: (11.0 * scale).clamp(9.0, 12.0)),
+                ),
+              ],
+            ),
           ),
           SizedBox(height: 8.0 * scale),
           Row(

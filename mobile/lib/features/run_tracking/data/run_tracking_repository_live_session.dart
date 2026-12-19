@@ -1,3 +1,4 @@
+import '../../stats/data/best_effort_cache.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:isar/isar.dart';
 import '../domain/run_tracking_use_case_session_metrics.dart';
@@ -23,8 +24,9 @@ class LiveSessionRepository {
   }
 
   Future<void> finalizeOrphans(Iterable<RunIsar> runs, DateTime now) async {
-    await isar.writeTxn(
-      () => isar.runIsars.putAll(
+    await isar.writeTxn(() async {
+      await BestEffortCache.invalidate(isar);
+      await isar.runIsars.putAll(
         runs
             .map(
               (run) => run
@@ -33,27 +35,43 @@ class LiveSessionRepository {
                 ..lastModifiedAt = now,
             )
             .toList(),
-      ),
+      );
+    });
+    await BestEffortCache.refresh(isar);
+  }
+
+  Future<List<LatLng>> readRoute(String id) async =>
+      (await readRouteSeed(id)).points;
+
+  Future<({List<LatLng> points, int sequence})> readRouteSeed(String id) async {
+    final rows = await readRecordedRoute(isar, id);
+    var sequence = 0;
+    for (final row in rows) {
+      if (row.sequence > sequence) sequence = row.sequence;
+    }
+    return (
+      sequence: sequence,
+      points: rows
+          .map((point) => LatLng(point.lat!, point.lng!))
+          .toList(growable: false),
     );
   }
 
-  Future<List<LatLng>> readRoute(String id) async {
-    final rows = await readRecordedRoute(isar, id);
-    return rows
-        .where((point) => point.lat != null && point.lng != null)
-        .map((point) => LatLng(point.lat!, point.lng!))
-        .toList(growable: false);
-  }
-
   Future<int> lastSequence(String id) async {
-    final point = await isar.runPointIsars.filter()
-        .clientRunIdEqualTo(id).sortBySequenceDesc().findFirst();
+    final point = await isar.runPointIsars
+        .where()
+        .clientRunIdEqualTo(id)
+        .sortBySequenceDesc()
+        .findFirst();
     return point?.sequence ?? 0;
   }
 
   Future<DateTime?> lastPointTime(String id) async {
-    final point = await isar.runPointIsars.filter()
-        .clientRunIdEqualTo(id).sortByTimestampDesc().findFirst();
+    final point = await isar.runPointIsars
+        .where()
+        .clientRunIdEqualTo(id)
+        .sortByTimestampDesc()
+        .findFirst();
     return point?.timestamp;
   }
 
@@ -118,38 +136,40 @@ class LiveSessionRepository {
     if (id == null) return Future.value(null);
     return isar.writeTxn(() async {
       final run = await isar.runIsars
-          .filter()
+          .where()
           .clientRunIdEqualTo(id)
           .findFirst();
       if (run == null) return null;
+      final wasCompleted = run.status == 'completed';
       apply(run);
+      if (!wasCompleted && run.status == 'completed') {
+        await BestEffortCache.invalidate(isar, runId: run.id);
+      }
       await isar.runIsars.put(run);
       return run;
     });
   }
 
   Future<void> discard(String id) => isar.writeTxn(() async {
-    await isar.runIsars.filter().clientRunIdEqualTo(id).deleteAll();
-    await isar.runPointIsars.filter().clientRunIdEqualTo(id).deleteAll();
+    await isar.runIsars.where().clientRunIdEqualTo(id).deleteAll();
+    await isar.runPointIsars.where().clientRunIdEqualTo(id).deleteAll();
   });
 
-  Future<void> addDailySteps(DateTime now, int delta) =>
-      isar.writeTxn(() async {
-        final key = now.toIso8601String().split('T').first;
-        final record =
-            await isar.dailyStepsIsars
-                .filter()
-                .dateKeyEqualTo(key)
-                .findFirst() ??
-            (DailyStepsIsar()..dateKey = key);
-        final hours = record.hourlySteps.length == 24
-            ? record.hourlySteps.toList()
-            : List<int>.filled(24, 0);
-        hours[now.hour] += delta;
-        record
-          ..steps += delta
-          ..hourlySteps = hours
-          ..lastUpdated = now;
-        await isar.dailyStepsIsars.put(record);
-      });
+  Future<void> addDailySteps(DateTime now, int delta) => isar.writeTxn(
+    () async {
+      final key = now.toIso8601String().split('T').first;
+      final record =
+          await isar.dailyStepsIsars.filter().dateKeyEqualTo(key).findFirst() ??
+          (DailyStepsIsar()..dateKey = key);
+      final hours = record.hourlySteps.length == 24
+          ? record.hourlySteps.toList()
+          : List<int>.filled(24, 0);
+      hours[now.hour] += delta;
+      record
+        ..steps += delta
+        ..hourlySteps = hours
+        ..lastUpdated = now;
+      await isar.dailyStepsIsars.put(record);
+    },
+  );
 }

@@ -1,3 +1,6 @@
+import 'package:trailhead_mobile/features/history/data/history_repository_implementation_share_image.dart';
+import 'package:trailhead_mobile/features/history/data/history_service_share_image.dart';
+import 'package:trailhead_mobile/features/history/state_management/history_bloc_share_activity.dart';
 import 'package:trailhead_mobile/features/weather/presentation/weather_pace_card.dart';
 import 'package:trailhead_mobile/features/weather/state_management/weather_bloc_pacing.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart'
@@ -39,6 +42,7 @@ import 'package:trailhead_mobile/features/home/presentation/home_screen.dart';
 import 'package:trailhead_mobile/features/home/presentation/widgets/aurora_background.dart';
 import 'package:trailhead_mobile/features/home/state_management/home_bloc_dashboard.dart';
 import 'package:trailhead_mobile/features/stats/application/ai_coach_service.dart';
+import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_kinetic_headline.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_slide.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_tour_previews.dart';
 import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/run_tracking_widget_live_stats.dart';
@@ -145,6 +149,9 @@ class LayoutHomeRepository implements HomeDashboardRepository {
 
 class LayoutRecordsRepository implements PersonalRecordsRepository {
   @override
+  Future<void> recomputeBestEfforts({bool force = false}) async {}
+
+  @override
   Stream<RecordGroup> watchRecords() => Stream.value(
     RecordGroup(
       bestEffort: [],
@@ -218,15 +225,14 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.ensureVisible(find.text('ADD PR'));
+      await tester.pump();
       expect(find.text('ADD PR').hitTestable(), findsOneWidget);
-      expect(
-        find.text('Personal records logged manually by you'),
-        findsOneWidget,
-      );
+      expect(find.text('Self-logged race & track benchmarks'), findsOneWidget);
       await tester.tap(find.text('ADD PR'));
       await tester.pumpAndSettle();
       expect(find.byType(FormBottomSheet), findsOneWidget);
-      expect(find.byType(FormSheetNumberField), findsNWidgets(2));
+      expect(find.byType(FormSheetNumberField), findsNWidgets(3));
       expect(find.byTooltip('Close benchmark editor'), findsOneWidget);
       tester.view.devicePixelRatio = 1;
       tester.view.viewInsets = const FakeViewPadding(bottom: 220);
@@ -240,19 +246,19 @@ void main() {
         tester.getBottomRight(find.text('SAVE BENCHMARK')).dy,
         lessThanOrEqualTo(260),
       );
-      final minutes = find.byType(TextField).first;
+      final minutes = find.byType(TextField).at(1);
       await tester.ensureVisible(minutes);
       await tester.enterText(minutes, '45');
       Navigator.of(tester.element(minutes)).pop();
       await tester.pump();
-      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.byType(TextField), findsNWidgets(3));
       tester.view.resetViewInsets();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
       await tester.tap(find.text('ADD PR'));
       await tester.pumpAndSettle();
-      final reopened = tester.widget<TextField>(find.byType(TextField).first);
+      final reopened = tester.widget<TextField>(find.byType(TextField).at(1));
       expect(reopened.controller?.text, '22');
     },
   );
@@ -455,6 +461,7 @@ void main() {
                 distanceKm: 1234.0,
                 runCount: 109,
                 streakDays: 325,
+                streakAtRisk: false,
                 chartData: List.filled(7, 1.0),
               ),
             ),
@@ -510,7 +517,12 @@ void main() {
               child: OnboardingSlide(
                 colors: colors,
                 badge: 'LOCAL-FIRST',
-                title: 'READY TO HIT THE ROAD',
+                kineticLines: const [
+                  OnboardingKineticLine(text: 'READY TO HIT THE ROAD'),
+                ],
+                slideIndex: 0,
+                totalSlides: 1,
+                isActive: true,
                 description: description,
                 preview: onboardingPermissionsPreview(
                   colors,
@@ -632,7 +644,7 @@ void main() {
         tester.view.viewInsets = FakeViewPadding(bottom: inset);
         await tester.pump(const Duration(milliseconds: 16));
         expect(tester.getRect(dashboardScroll), dashboardRect);
-        expect(TickerMode.of(tester.element(aurora)), isFalse);
+        expect(TickerMode.valuesOf(tester.element(aurora)).enabled, isFalse);
       }
       expect(tester.takeException(), isNull);
       expect(tester.widget<TextField>(target).controller?.text, '7500');
@@ -642,7 +654,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(save, findsNothing);
-      expect(TickerMode.of(tester.element(aurora)), isTrue);
+      expect(TickerMode.valuesOf(tester.element(aurora)).enabled, isTrue);
       expect(repo.stored.dailyGoalTarget, 7500);
       await tester.tap(find.text('Open goal editor'));
       await tester.pumpAndSettle();
@@ -662,6 +674,8 @@ void main() {
     final haptics = HapticsCubit(hapticsRepo, PlayHapticFeedback(hapticsRepo));
     addTearDown(units.close);
     addTearDown(haptics.close);
+    final goals = GoalsCubit(LayoutGoalsRepository());
+    addTearDown(goals.close);
     final requests = <(DateTime, DateTime)>[];
     final now = DateTime.now();
     final chartStart = startOfProgressWindow(now);
@@ -676,6 +690,7 @@ void main() {
           },
           child: MultiBlocProvider(
             providers: [
+              BlocProvider.value(value: goals),
               BlocProvider.value(value: units),
               BlocProvider.value(value: haptics),
             ],
@@ -819,24 +834,57 @@ void main() {
       await setUpWidgets(tester);
       final units = DistanceUnitCubit();
       addTearDown(units.close);
+      final audioRepo = LayoutAudioRepository();
+      final hapticsRepo = LayoutHapticsRepository();
       await tester.pumpWidget(
         layoutHarness(
-          BlocProvider.value(
-            value: units,
-            child: ShareActivityScreen(
-              run: RunIsar()
-                ..distanceM = 42000
-                ..durationS = 12345,
-              points: const [],
+          RepositoryProvider<CreateShareActivityBloc>.value(
+            value: () => ShareActivityBloc(
+              ShareActivityRepositoryImpl(ShareActivityService()),
+            ),
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider.value(value: units),
+                BlocProvider(
+                  create: (_) => AudioCubit(audioRepo, PlayUiSound(audioRepo)),
+                ),
+                BlocProvider(
+                  create: (_) => HapticsCubit(
+                    hapticsRepo,
+                    PlayHapticFeedback(hapticsRepo),
+                  ),
+                ),
+              ],
+              child: ShareActivityScreen(
+                run: RunIsar()
+                  ..distanceM = 42000
+                  ..durationS = 12345,
+                points: const [],
+              ),
             ),
           ),
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.byTooltip('Take Photo'), findsOneWidget);
-      await tester.ensureVisible(find.text('ROUTE ACCENT'));
+      expect(find.text('Camera').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('STATS'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('ACCENT'));
       await tester.pump();
-      expect(find.text('ROUTE ACCENT').hitTestable(), findsOneWidget);
+      expect(find.text('ACCENT').hitTestable(), findsOneWidget);
+      final green = find.byTooltip('Trail Green');
+      await tester.ensureVisible(green);
+      await tester.pumpAndSettle();
+      await tester.tap(green);
+      await tester.pumpAndSettle();
+      expect(
+        tester.element(green).read<ShareActivityBloc>().state.routeColor,
+        const Color(0xFF4CD97B),
+      );
+      await tester.tap(find.text('PHOTO'));
+      await tester.pumpAndSettle();
+      expect(find.text('Camera').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 

@@ -56,7 +56,7 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
         children: [
           _buildTabBar(colors, reduceMotion),
           const SizedBox(height: 14),
-          ClipRect(
+          Flexible(
             child: IndexedStack(
               index: _activeTab == _ShareStudioTab.photo ? 0 : 1,
               children: [
@@ -99,7 +99,7 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
           offset: (isActive || reduceMotion) ? Offset.zero : inactiveOffset,
           duration: duration,
           curve: Curves.easeOutCubic,
-          child: child,
+          child: SingleChildScrollView(primary: false, child: child),
         ),
       ),
     );
@@ -128,10 +128,12 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
                   color: selected ? colors.surface : colors.textSecondary,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: AppTextStyles.label(
-                    color: selected ? colors.surface : colors.textSecondary,
+                Flexible(
+                  child: Text(
+                    label,
+                    style: AppTextStyles.label(
+                      color: selected ? colors.surface : colors.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -247,8 +249,10 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
           ],
         ),
         const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 6,
           children: [
             Text(
               'CANVAS RATIO',
@@ -276,14 +280,17 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
         ),
         if (hasMap) ...[
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
               Text(
                 'MAP STYLE',
                 style: AppTextStyles.label(color: colors.textSecondary),
               ),
-              Row(
+              Wrap(
+                runSpacing: 6,
                 children: ShareMapTheme.values.map((theme) {
                   final active = widget.state.mapTheme == theme;
                   return Padding(
@@ -343,19 +350,21 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
       children: [
         if (!isMapMode) ...[
           // 1. Size
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
               Text(
                 'SIZE',
                 style: AppTextStyles.label(color: colors.textSecondary),
               ),
-              Row(
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
                   _buildSizePill(context, bloc, 'S', 0.70, colors),
-                  const SizedBox(width: 6),
                   _buildSizePill(context, bloc, 'M', 0.85, colors),
-                  const SizedBox(width: 6),
                   _buildSizePill(context, bloc, 'L', 1.00, colors),
                 ],
               ),
@@ -364,8 +373,10 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
           const SizedBox(height: 12),
 
           // 2. Overlay mode
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
               Text(
                 'ROUTE',
@@ -428,14 +439,17 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
         ],
 
         // 3. Accent color
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 6,
           children: [
             Text(
               'ACCENT',
               style: AppTextStyles.label(color: colors.textSecondary),
             ),
-            Row(
+            Wrap(
+              runSpacing: 6,
               children: ShareCanvasPresets.routePalette.map((option) {
                 final color = option.color;
                 final isSelected = widget.state.routeColor == color;
@@ -481,36 +495,39 @@ class _ShareActivityToolbarState extends State<ShareActivityToolbar> {
         if (isMapMode || !widget.state.routeOnly)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
               children: [
                 Text(
                   'CARD',
                   style: AppTextStyles.label(color: colors.textSecondary),
                 ),
-                      Row(
-                        children: ShareCardBackground.values.map((bg) {
-                          final active = widget.state.cardBackground == bg;
-                          return Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: _buildModePill(
-                              context,
-                              colors: colors,
-                              label: bg == ShareCardBackground.none
-                                  ? 'Clear'
-                                  : bg.label,
-                              active: active,
-                              onTap: () {
-                                context.read<AudioCubit>().playToggleSwitch();
-                                bloc.add(ShareCardBackgroundChanged(bg));
-                              },
-                            ),
-                          );
-                        }).toList(),
+                Wrap(
+                  runSpacing: 6,
+                  children: ShareCardBackground.values.map((bg) {
+                    final active = widget.state.cardBackground == bg;
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _buildModePill(
+                        context,
+                        colors: colors,
+                        label: bg == ShareCardBackground.none
+                            ? 'Clear'
+                            : bg.label,
+                        active: active,
+                        onTap: () {
+                          context.read<AudioCubit>().playToggleSwitch();
+                          bloc.add(ShareCardBackgroundChanged(bg));
+                        },
                       ),
-                    ],
-                  ),
+                    );
+                  }).toList(),
                 ),
+              ],
+            ),
+          ),
       ],
     );
   }

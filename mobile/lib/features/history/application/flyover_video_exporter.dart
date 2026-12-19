@@ -65,26 +65,30 @@ class FlyoverVideoExporter {
     _isCancelled = false;
     controller.pause();
 
-    final boundary = repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    final boundary =
+        repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) {
       throw Exception('Recording boundary is not ready');
     }
 
-    final totalFrames = (videoDurationSeconds * targetFps).round().clamp(60, 360);
+    final totalFrames = (videoDurationSeconds * targetFps).round().clamp(
+      60,
+      360,
+    );
     final tempDir = await getTemporaryDirectory();
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final outputPath = '${tempDir.path}/trailhead_flyover_$timestamp.mp4';
 
-    // Measure widget dimensions and calculate scale ratio for target resolution
-    final renderBox = repaintKey.currentContext?.findRenderObject() as RenderBox?;
-    final size = renderBox?.size ?? const Size(360, 640);
+    final size = boundary.size;
     final scaleRatio = (quality.width / size.width).clamp(1.0, 3.5);
-
-    // Initial capture to get exact pixel dimensions
-    final initialImage = await boundary.toImage(pixelRatio: scaleRatio);
-    final videoWidth = (initialImage.width ~/ 2) * 2;
-    final videoHeight = (initialImage.height ~/ 2) * 2;
-    initialImage.dispose();
+    // Flutter rounds up to physical pixels. H.264 needs even dimensions.
+    final width = (size.width * scaleRatio).ceil();
+    final height = (size.height * scaleRatio).ceil();
+    final videoWidth = width - width % 2;
+    final videoHeight = height - height % 2;
+    var finished = false;
+    var finishing = false;
+    if (_isCancelled) return null;
 
     try {
       onProgress(0.0, 'Initializing video encoder (${quality.badge})...');
@@ -101,46 +105,90 @@ class FlyoverVideoExporter {
       );
 
       for (int i = 0; i < totalFrames; i++) {
-        if (_isCancelled) {
-          try {
-            await FlutterQuickVideoEncoder.finish();
-            final file = File(outputPath);
-            if (await file.exists()) await file.delete();
-          } catch (_) {}
-          return null;
-        }
-
+        if (_isCancelled) return null;
         final t = i / (totalFrames - 1);
+        // Seek is a Bloc event. The first paint updates the HUD and schedules
+        // the camera move; the next paint contains the new camera transform.
+        final applied = controller.stream.firstWhere(
+          (state) => state.progress == t,
+        );
         controller.seek(t);
-
-        // Allow Flutter to layout and paint the new frame deterministically
+        await applied;
         await WidgetsBinding.instance.endOfFrame;
-        await Future.delayed(const Duration(milliseconds: 35));
         await WidgetsBinding.instance.endOfFrame;
-
-        final ui.Image image = await boundary.toImage(pixelRatio: scaleRatio);
-        final ByteData? byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-        image.dispose();
-
-        if (byteData != null) {
-          final rawBytes = byteData.buffer.asUint8List();
-          await FlutterQuickVideoEncoder.appendVideoFrame(rawBytes);
+        if (_isCancelled) return null;
+        // Keep the previous grace period when images are still loading.
+        if (PaintingBinding.instance.imageCache.pendingImageCount > 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 35));
+          await WidgetsBinding.instance.endOfFrame;
         }
+        if (_isCancelled) return null;
+
+        final image = await boundary.toImage(pixelRatio: scaleRatio);
+        final ByteData? data;
+        try {
+          if (image.width != width || image.height != height) {
+            throw StateError('Capture dimensions changed during export');
+          }
+          data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        } finally {
+          image.dispose();
+        }
+        if (_isCancelled) return null;
+        if (data == null) throw StateError('Could not read frame pixels');
+        await FlutterQuickVideoEncoder.appendVideoFrame(
+          evenFrameBytes(data, width, height),
+        );
 
         final progressPct = (i + 1) / totalFrames;
-        onProgress(progressPct, 'Rendering frame ${i + 1}/$totalFrames (${(progressPct * 100).toInt()}%)');
+        onProgress(
+          progressPct,
+          'Rendering frame ${i + 1}/$totalFrames (${(progressPct * 100).toInt()}%)',
+        );
       }
 
+      if (_isCancelled) return null;
       onProgress(1.0, 'Finalizing video...');
+      finishing = true;
       await FlutterQuickVideoEncoder.finish();
-
+      if (_isCancelled) return null;
+      finished = true;
       return outputPath;
-    } catch (e) {
-      try {
-        await FlutterQuickVideoEncoder.finish();
-      } catch (_) {}
-      rethrow;
+    } finally {
+      if (!finished) {
+        if (!finishing) {
+          try {
+            await FlutterQuickVideoEncoder.finish();
+          } catch (_) {}
+        }
+        try {
+          final partial = File(outputPath);
+          if (await partial.exists()) await partial.delete();
+        } on FileSystemException catch (error) {
+          debugPrint('Could not remove partial video: $error');
+        }
+      }
     }
+  }
+
+  /// Trim only the last odd row or column, preserving the source row stride.
+  /// The usual even-width path sends a view without copying the frame.
+  static Uint8List evenFrameBytes(ByteData data, int width, int height) {
+    final bytes = Uint8List.sublistView(data);
+    final stride = width * 4;
+    final targetStride = (width - width % 2) * 4;
+    final rows = height - height % 2;
+    if (stride != targetStride) {
+      for (var y = 1; y < rows; y++) {
+        bytes.setRange(
+          y * targetStride,
+          (y + 1) * targetStride,
+          bytes,
+          y * stride,
+        );
+      }
+    }
+    return Uint8List.sublistView(bytes, 0, rows * targetStride);
   }
 
   /// Shares the generated video using SharePlus.
@@ -161,9 +209,8 @@ class FlyoverVideoExporter {
     );
 
     final xFile = XFile(filePath, mimeType: 'video/mp4');
-    await Share.shareXFiles(
-      [xFile],
-      text: 'Reliving my $title with Trailhead 3D Flyover! 🏃‍♂️⛰️',
-    );
+    await Share.shareXFiles([
+      xFile,
+    ], text: 'Reliving my $title with Trailhead 3D Flyover! 🏃‍♂️⛰️');
   }
 }
