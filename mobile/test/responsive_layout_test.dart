@@ -1,3 +1,5 @@
+import 'package:trailhead_mobile/features/goals/state_management/goals_bloc_progress.dart';
+import 'package:trailhead_mobile/features/home/presentation/widgets/goals_progress_card.dart';
 import 'package:trailhead_mobile/features/history/data/history_repository_implementation_share_image.dart';
 import 'package:trailhead_mobile/features/history/data/history_service_share_image.dart';
 import 'package:trailhead_mobile/features/history/state_management/history_bloc_share_activity.dart';
@@ -5,7 +7,6 @@ import 'package:trailhead_mobile/features/weather/presentation/weather_pace_card
 import 'package:trailhead_mobile/features/weather/state_management/weather_bloc_pacing.dart';
 import 'package:trailhead_mobile/shared/state_management/global/run_tracking_cubit_live_session.dart'
     show RunTrackerCubit;
-import 'package:trailhead_mobile/features/haptics/domain/haptics_repository_feedback.dart';
 import 'package:trailhead_mobile/features/haptics/domain/haptics_use_case_play_feedback.dart';
 import 'package:trailhead_mobile/shared/state_management/global/haptics_cubit_feedback.dart';
 import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_distance_chart.dart';
@@ -15,7 +16,6 @@ import 'package:trailhead_mobile/features/stats/state_management/stats_bloc_edit
 import 'package:trailhead_mobile/features/you/presentation/widgets/records_tab.dart';
 import 'package:trailhead_mobile/features/you/state_management/you_bloc_activity_actions.dart';
 import 'package:trailhead_mobile/shared/state_management/global/stats_cubit_records.dart';
-import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_weather_details.dart';
 import 'package:trailhead_mobile/features/weather/domain/weather_repository_current_conditions.dart';
 import 'package:trailhead_mobile/features/weather/domain/weather_use_case_pacing.dart';
 import 'package:trailhead_mobile/features/history/presentation/share_activity_screen.dart';
@@ -32,14 +32,13 @@ import 'package:trailhead_mobile/features/you/state_management/you_bloc_activity
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trailhead_mobile/features/goals/domain/goals_repository_targets.dart';
 import 'package:trailhead_mobile/features/goals/presentation/set_goals_sheet.dart';
 import 'package:trailhead_mobile/features/goals/state_management/goals_bloc_edit_targets.dart';
 import 'package:trailhead_mobile/shared/state_management/global/goals_cubit_targets.dart';
 import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_weekly_summary.dart';
-import 'package:trailhead_mobile/features/home/data/home_repository_implementation_dashboard.dart';
 import 'package:trailhead_mobile/features/home/presentation/home_screen.dart';
-import 'package:trailhead_mobile/features/home/presentation/widgets/aurora_background.dart';
+import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_header.dart';
+import 'package:trailhead_mobile/features/home/presentation/widgets/home_widget_weather_details.dart';
 import 'package:trailhead_mobile/features/home/state_management/home_bloc_dashboard.dart';
 import 'package:trailhead_mobile/features/stats/application/ai_coach_service.dart';
 import 'package:trailhead_mobile/features/onboarding/presentation/widgets/onboarding_widget_kinetic_headline.dart';
@@ -54,11 +53,12 @@ import 'package:trailhead_mobile/shared/state_management/global/distance_unit_cu
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/widgets/form_bottom_sheet.dart';
 import 'package:trailhead_mobile/shared/widgets/form_sheet_number_field.dart';
-import 'package:trailhead_mobile/features/audio/domain/audio_repository_ui_sounds.dart';
 import 'package:trailhead_mobile/features/audio/domain/audio_use_case_play_ui_sound.dart';
 import 'package:trailhead_mobile/features/run_tracking/presentation/widgets/run_tracking_widget_target_pace_sheet.dart';
 import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_sounds.dart';
 import 'package:trailhead_mobile/shared/widgets/shoe_photo.dart';
+
+import 'support/home_fixtures.dart';
 
 const colors = AppColors.dark;
 
@@ -77,75 +77,6 @@ Widget layoutHarness(
     child: Scaffold(resizeToAvoidBottomInset: false, body: child),
   ),
 );
-
-class LayoutWeatherRepository implements WeatherRepository {
-  @override
-  Future<WeatherConditions> getCurrentWeather() async =>
-      const WeatherConditions(
-        temperature: 18,
-        windSpeed: 8,
-        code: 0,
-        isDay: true,
-        city: 'Local',
-      );
-}
-
-class LayoutRunTrackerCubit extends Cubit<RunTrackerState>
-    implements RunTrackerCubit {
-  LayoutRunTrackerCubit()
-    : super(RunTrackerState(status: 'idle', targetPaceSPerKm: 330));
-
-  @override
-  void setTargetPace(int? paceS) =>
-      emit(RunTrackerState(status: 'idle', targetPaceSPerKm: paceS));
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class LayoutHapticsRepository implements HapticsRepository {
-  @override
-  bool get isEnabled => false;
-
-  @override
-  Future<bool> setEnabled(bool enabled) async => true;
-
-  @override
-  Future<void> play(HapticEffect effect) async {}
-}
-
-class LayoutAudioRepository implements AudioRepository {
-  @override
-  bool get isEnabled => false;
-  @override
-  Future<bool> setEnabled(bool enabled) async => true;
-  @override
-  Future<void> play(AudioCue cue) async {}
-}
-
-class LayoutGoalsRepository implements GoalsRepository {
-  Goals stored = const Goals.empty();
-  @override
-  Future<Goals> load() async => stored;
-  @override
-  Future<void> save(Goals goals) async {
-    stored = goals;
-  }
-}
-
-class LayoutHomeRepository implements HomeDashboardRepository {
-  @override
-  Stream<HomeWeeklyData> watchWeek() => const Stream.empty();
-
-  @override
-  Future<AiCoachData> loadCoach() async => throw StateError('No coach data');
-
-  @override
-  Future<String?> loadTrend() async => null;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 class LayoutRecordsRepository implements PersonalRecordsRepository {
   @override
@@ -189,6 +120,34 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
   }
+
+  testWidgets('Home header opens weather details at narrow widths', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    final repo = LayoutHapticsRepository();
+    await tester.pumpWidget(
+      layoutHarness(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider(create: (_) => WeatherBloc(LayoutWeatherRepository())),
+            BlocProvider(
+              create: (_) => HapticsCubit(repo, PlayHapticFeedback(repo)),
+            ),
+          ],
+          child: HomeHeader(date: DateTime(2026, 12, 19)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('TRAILHEAD'), findsOneWidget);
+    expect(find.text('SATURDAY · 19 DEC'), findsOneWidget);
+    expect(find.text('LOCAL'), findsOneWidget);
+    await tester.tap(find.text('18°'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeWeatherDetails), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Records keeps the benchmark explanation and add action readable',
@@ -298,8 +257,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final applied = find.text('TARGET PACE APPLIED TO RUNNER');
-    final setPace = find.text('SET AS ACTIVE RUN TARGET PACE');
+    final applied = find.text('Clear pace');
+    final setPace = find.text('Apply pace');
     expect(tester.renderObject<RenderParagraph>(applied).maxLines, 1);
     expect(
       tester.renderObject<RenderParagraph>(applied).didExceedMaxLines,
@@ -320,6 +279,51 @@ void main() {
     expect(tracker.state.targetPaceSPerKm, 330);
   });
 
+  testWidgets('Home goals show both totals and open the editor', (tester) async {
+    await setUpWidgets(tester);
+    final goals = GoalsCubit(LayoutGoalsRepository());
+    addTearDown(goals.close);
+    final repo = LayoutHapticsRepository();
+    await tester.pumpWidget(
+      layoutHarness(
+        MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<CreateGoalProgressBloc>.value(
+              value: (metrics) => GoalProgressBloc(LayoutGoalProgress(), metrics),
+            ),
+            RepositoryProvider<CreateEditGoalsBloc>.value(
+              value: () => EditGoalsBloc(goals.saveGoals),
+            ),
+          ],
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: goals),
+              BlocProvider(
+                create: (_) => HapticsCubit(repo, PlayHapticFeedback(repo)),
+              ),
+            ],
+            child: const SingleChildScrollView(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: GoalsProgressCard(retroColors: colors),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2,500 / 5,000 steps'), findsOneWidget);
+    expect(find.text('50% · 2,500 steps remaining today'), findsOneWidget);
+    expect(find.text('12.5 / 50.0 km'), findsOneWidget);
+    final rails = tester.widgetList<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(rails.map((rail) => rail.value), [0.5, 0.25]);
+    await tester.tap(find.byTooltip('Edit goals'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetGoalsSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home coach labels wrap on a narrow screen with large text', (
     tester,
   ) async {
@@ -330,7 +334,7 @@ void main() {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: HomeCoachCard(
             coachData: AiCoachData(
-              coachingFeedback: 'Take an easy day to recover.',
+              coachingFeedback: 'Take an easy day to recover. ' * 8,
               fatigueFlag: 'Training load is high.',
               loadStatus: 'RECOVERY NEEDED',
             ),
@@ -339,13 +343,26 @@ void main() {
         ),
       ),
     );
-    final title = find.text('AI // ATHLETE COACH');
+    final title = find.text('COACH');
     final status = find.text('RECOVERY NEEDED');
     expect(
       tester.getTopLeft(status).dy,
       greaterThan(tester.getTopLeft(title).dy),
     );
-    expect(find.text('Ask Coach'), findsOneWidget);
+    expect(find.byTooltip('Ask Coach'), findsOneWidget);
+    expect(find.text('Training load is high.'), findsOneWidget);
+    final more = find.text('Read more');
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final less = find.text('Show less');
+    expect(less, findsOneWidget);
+    await tester.ensureVisible(less);
+    await tester.pumpAndSettle();
+    await tester.tap(less);
+    await tester.pumpAndSettle();
+    expect(more, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -427,6 +444,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('An empty week keeps all seven days and zero miles', (
+    tester,
+  ) async {
+    await setUpWidgets(tester);
+    await tester.pumpWidget(
+      layoutHarness(
+        const SingleChildScrollView(
+          child: HomeWeeklySummary(
+            colors: colors,
+            useMiles: true,
+            summary: (
+              distanceKm: 0.0,
+              runCount: 0,
+              streakDays: 0,
+              streakAtRisk: false,
+              chartData: [0, 0, 0, 0, 0, 0, 0],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('NO RUNS THIS WEEK'), findsOneWidget);
+    expect(find.text('0.0 MI'), findsOneWidget);
+    expect(find.text('0 / 7'), findsOneWidget);
+    expect(
+      tester.widget<BarChart>(find.byType(BarChart)).data.barGroups,
+      hasLength(7),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home mileage chart fits its title, readout, and seven days', (
     tester,
   ) async {
@@ -444,11 +492,28 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('PEAK: 90.2 KM'), findsOneWidget);
+    final bars = find.byType(BarChart);
+    await tester.tap(bars);
+    await tester.pump();
+    expect(find.text('THU: 90.2 KM'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('PEAK: 90.2 KM'), findsOneWidget);
+    await tester.tap(find.text('T').first);
+    await tester.pump();
+    expect(find.text('TUE: 0.0 KM'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapAt(tester.getCenter(find.text('S').last) + const Offset(14, 12));
+    await tester.pump();
+    expect(find.text('SUN: 2.3 KM'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('SUN: 2.3 KM'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('PEAK: 90.2 KM'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'weekly distance and all seven bars stay side by side with larger text',
+    'weekly distance sits above seven full-width bars with larger text',
     (tester) async {
       await setUpWidgets(tester);
       await tester.pumpWidget(
@@ -473,20 +538,12 @@ void main() {
       final distance = tester.getRect(find.text('766.8'));
       final monday = tester.getRect(find.text('M'));
       final sunday = tester.getRect(find.text('S').last);
-      expect(distance.right, lessThan(monday.left));
-      final distanceRows = find.ancestor(
-        of: find.text('766.8'),
-        matching: find.byType(Row),
-      );
-      final weekdayRows = find.ancestor(
-        of: find.text('M'),
-        matching: find.byType(Row),
-      );
+      final chart = tester.getRect(find.byType(BarChart));
+      expect(distance.bottom, lessThan(chart.top));
+      expect(chart.width, closeTo(320, 1));
       expect(
-        distanceRows.evaluate().toSet().intersection(
-          weekdayRows.evaluate().toSet(),
-        ),
-        hasLength(1),
+        tester.widget<BarChart>(find.byType(BarChart)).data.barGroups,
+        hasLength(7),
       );
       expect(monday.center.dy, closeTo(sunday.center.dy, 1));
       expect(sunday.left, greaterThan(monday.right));
@@ -584,7 +641,7 @@ void main() {
         of: home,
         matching: find.byType(SingleChildScrollView),
       );
-      final aurora = find.byType(AuroraBackground);
+      final header = find.byType(HomeHeader);
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark().copyWith(extensions: const [colors]),
@@ -644,7 +701,7 @@ void main() {
         tester.view.viewInsets = FakeViewPadding(bottom: inset);
         await tester.pump(const Duration(milliseconds: 16));
         expect(tester.getRect(dashboardScroll), dashboardRect);
-        expect(TickerMode.valuesOf(tester.element(aurora)).enabled, isFalse);
+        expect(TickerMode.valuesOf(tester.element(header)).enabled, isFalse);
       }
       expect(tester.takeException(), isNull);
       expect(tester.widget<TextField>(target).controller?.text, '7500');
@@ -654,7 +711,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(save, findsNothing);
-      expect(TickerMode.valuesOf(tester.element(aurora)).enabled, isTrue);
+      expect(TickerMode.valuesOf(tester.element(header)).enabled, isTrue);
       expect(repo.stored.dailyGoalTarget, 7500);
       await tester.tap(find.text('Open goal editor'));
       await tester.pumpAndSettle();

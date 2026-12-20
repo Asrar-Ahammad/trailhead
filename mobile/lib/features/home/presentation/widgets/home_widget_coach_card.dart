@@ -3,7 +3,7 @@ import 'package:trailhead_mobile/shared/navigation/app_navigator.dart';
 import 'package:trailhead_mobile/shared/theme/app_colors.dart';
 import 'package:trailhead_mobile/shared/theme/app_text_styles.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'home_widget_section_heading.dart';
 import 'package:trailhead_mobile/features/stats/application/ai_coach_service.dart';
 import 'package:trailhead_mobile/features/chat/presentation/chat_screen_coach_conversation.dart';
 
@@ -11,257 +11,137 @@ class HomeCoachCard extends StatelessWidget {
   final AiCoachData coachData;
   final AppColors colors;
 
-  const HomeCoachCard({required this.coachData, required this.colors});
+  const HomeCoachCard({
+    super.key,
+    required this.coachData,
+    required this.colors,
+  });
 
   @override
   Widget build(BuildContext context) {
     final hasFlag = coachData.fatigueFlag != null;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: colors.border.withValues(alpha: 0.6),
-          width: 1,
-        ),
-      ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header: Tag + Load Status Pill + Chat Button
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: colors.accent.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: Text(
-                  'AI // ATHLETE COACH',
-                  style: GoogleFonts.pixelifySans(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.0,
-                    color: colors.accent,
-                  ),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => AppNavigator.push(
+              context,
+              AppNavigator.materialPageRoute(
+                builder: (_) => const ChatScreen(),
               ),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: hasFlag
-                          ? colors.warning.withValues(alpha: 0.15)
-                          : colors.accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          hasFlag
-                              ? PhosphorIcons.warningFill
-                              : (coachData.isAiGenerated
-                                    ? PhosphorIcons.sparkleFill
-                                    : PhosphorIcons.robotFill),
-                          size: 13,
-                          color: hasFlag ? colors.warning : colors.accent,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            coachData.loadStatus,
-                            style: AppTextStyles.labelCaps(
-                              color: hasFlag ? colors.warning : colors.accent,
-                            ).copyWith(fontSize: 11),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () {
-                      AppNavigator.push(
-                        context,
-                        AppNavigator.materialPageRoute(
-                          builder: (_) => const ChatScreen(),
-                        ),
-                      );
-                    },
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: colors.surfaceRaised,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: colors.border.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Icon(
-                        PhosphorIcons.sparkleFill,
-                        color: colors.accent,
-                        size: 14,
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: HomeSectionHeading(
+                'COACH',
+                action: 'Ask Coach',
+                actionIcon: PhosphorIcons.chatCircleDots,
+                icon: PhosphorIcons.sparkleFill,
               ),
-            ],
+            ),
           ),
-
-          // Fatigue Warning Banner (if present)
-          if (hasFlag) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: colors.surfaceRaised,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: colors.warning.withValues(alpha: 0.4),
-                ),
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Text(
+              coachData.loadStatus,
+              style: AppTextStyles.labelCaps(
+                color: hasFlag ? colors.warning : colors.textPrimary,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    PhosphorIcons.warningCircle,
-                    color: colors.warning,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      coachData.fatigueFlag!,
-                      style: AppTextStyles.bodyMedium(
-                        color: colors.warning,
-                      ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
+            ),
+            Text(
+              coachData.isAiGenerated ? 'LLM ENHANCED' : 'LOCAL INTELLIGENCE',
+              style: AppTextStyles.labelCaps(color: colors.textSecondary),
             ),
           ],
-
-          const SizedBox(height: 16),
-
-          // Coaching Feedback Body
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colors.surfaceRaised,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.border.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 3,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: colors.accent,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    coachData.coachingFeedback,
-                    style: GoogleFonts.spaceGrotesk(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      height: 1.5,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Footer info & chat link
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
+        ),
+        if (hasFlag) ...[
+          const SizedBox(height: 8),
+          Row(
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    coachData.isAiGenerated
-                        ? PhosphorIcons.sparkleFill
-                        : PhosphorIcons.robotFill,
-                    color: colors.accent,
-                    size: 13,
+              Icon(PhosphorIcons.warningFill, color: colors.warning, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  coachData.fatigueFlag!,
+                  style: AppTextStyles.bodyMediumBold(
+                    color: colors.textPrimary,
                   ),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      coachData.isAiGenerated
-                          ? 'LLM ENHANCED'
-                          : 'LOCAL INTELLIGENCE',
-                      style: AppTextStyles.labelCaps(
-                        color: colors.textSecondary,
-                      ).copyWith(fontSize: 9),
-                    ),
-                  ),
-                ],
-              ),
-              GestureDetector(
-                onTap: () {
-                  AppNavigator.push(
-                    context,
-                    AppNavigator.materialPageRoute(
-                      builder: (_) => const ChatScreen(),
-                    ),
-                  );
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Ask Coach',
-                        style: AppTextStyles.labelCaps(
-                          color: colors.accent,
-                        ).copyWith(fontSize: 10, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      PhosphorIcons.arrowRight,
-                      color: colors.accent,
-                      size: 12,
-                    ),
-                  ],
                 ),
               ),
             ],
           ),
         ],
-      ),
+        const SizedBox(height: 8),
+        _CoachAdvice(
+          key: ValueKey(coachData.coachingFeedback),
+          text: coachData.coachingFeedback,
+          colors: colors,
+        ),
+      ],
+    );
+  }
+}
+
+class _CoachAdvice extends StatefulWidget {
+  const _CoachAdvice({super.key, required this.text, required this.colors});
+  final String text;
+  final AppColors colors;
+  @override
+  State<_CoachAdvice> createState() => _CoachAdviceState();
+}
+
+class _CoachAdviceState extends State<_CoachAdvice> {
+  bool expanded = false;
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTextStyles.bodyLarge(color: widget.colors.textSecondary);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 3,
+        )..layout(maxWidth: constraints.maxWidth);
+        final long = painter.didExceedMaxLines;
+        painter.dispose();
+        if (!long) return Text(widget.text, style: style);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedSize(
+              alignment: Alignment.topLeft,
+              curve: Curves.easeOutCubic,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              child: Text(
+                widget.text,
+                style: style,
+                maxLines: expanded ? null : 3,
+                overflow: expanded
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => expanded = !expanded),
+              child: Text(
+                expanded ? 'Show less' : 'Read more',
+                style: AppTextStyles.bodyMediumBold(
+                  color: widget.colors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

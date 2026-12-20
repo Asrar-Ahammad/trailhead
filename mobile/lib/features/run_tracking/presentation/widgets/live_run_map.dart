@@ -13,6 +13,7 @@ import '../../domain/run_tracking_use_case_calculations.dart';
 import '../../domain/run_tracking_use_case_heading_fusion.dart';
 import '../../state_management/run_tracking_bloc_heading.dart';
 import 'location_markers.dart';
+import 'run_tracking_widget_live_tiles.dart';
 
 /// Live map widget rendered during an active run (foreground only).
 ///
@@ -39,8 +40,6 @@ class _LiveRunMapState extends State<LiveRunMap>
   static const LatLng _defaultCenter = LatLng(20.0, 0.0);
   static const double _runningZoom = 18.0;
   static const double _defaultZoom = 2.0;
-  static const String _osmTileUrl =
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   /// Last position the camera was centered on.
   /// Used to detect when position changes so we can re-center.
@@ -358,11 +357,7 @@ class _LiveRunMapState extends State<LiveRunMap>
   }
 
   Widget _buildTileLayer(Brightness brightness) {
-    final tileLayer = TileLayer(
-      urlTemplate: _osmTileUrl,
-      tileProvider: NetworkTileProvider(),
-      userAgentPackageName: 'com.trailhead.mobile',
-    );
+    const tileLayer = LiveMapTiles();
 
     const grayscaleMatrix = ColorFilter.matrix([
       0.299, 0.587, 0.114, 0, 0,

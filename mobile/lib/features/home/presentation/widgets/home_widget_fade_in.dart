@@ -1,11 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 class HomeFadeIn extends StatefulWidget {
+  const HomeFadeIn({super.key, required this.child, this.delayMs = 0});
+
   final Widget child;
   final int delayMs;
-
-  const HomeFadeIn({super.key, required this.child, this.delayMs = 0});
 
   @override
   State<HomeFadeIn> createState() => _HomeFadeInState();
@@ -13,68 +15,55 @@ class HomeFadeIn extends StatefulWidget {
 
 class _HomeFadeInState extends State<HomeFadeIn>
     with SingleTickerProviderStateMixin {
-  // Critically damped Apple-style spring (dampingRatio: 1.0, response: 0.35s).
   static final _spring = SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 322.0,
-    ratio: 1.0,
+    mass: 1,
+    stiffness: 440,
+    ratio: 1,
   );
-
-  late final AnimationController _controller;
+  late final _controller = AnimationController(vsync: this);
+  Timer? _delay;
   bool _started = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController.unbounded(vsync: this, value: 0.0);
-  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-
     if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.value = 1.0;
-      return;
+      _delay?.cancel();
+      _controller.value = 1;
+      _started = true;
+    } else if (!_started) {
+      _started = true;
+      if (widget.delayMs == 0) {
+        _enter();
+      } else {
+        _delay = Timer(Duration(milliseconds: widget.delayMs), _enter);
+      }
     }
+  }
 
-    if (widget.delayMs > 0) {
-      Future.delayed(Duration(milliseconds: widget.delayMs), () {
-        if (mounted) {
-          _controller.animateWith(SpringSimulation(_spring, 0.0, 1.0, 0.0));
-        }
-      });
-    } else {
-      _controller.animateWith(SpringSimulation(_spring, 0.0, 1.0, 0.0));
-    }
+  void _enter() {
+    _controller.animateWith(
+      SpringSimulation(_spring, 0, 1, 0, snapToEnd: true),
+    );
   }
 
   @override
   void dispose() {
+    _delay?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (reduceMotion) return widget.child;
-
-    return AnimatedBuilder(
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _controller,
+    child: AnimatedBuilder(
       animation: _controller,
-      builder: (context, child) {
-        final t = _controller.value.clamp(0.0, 1.0);
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
-            offset: Offset(0, (1.0 - t) * 12.0),
-            child: child,
-          ),
-        );
-      },
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, (1 - _controller.value) * 8),
+        child: child,
+      ),
       child: widget.child,
-    );
-  }
+    ),
+  );
 }

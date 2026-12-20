@@ -75,7 +75,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
     _subscription?.cancel();
     setState(() {
       _phase = _UpdatePhase.downloading;
-      _progress = 0;
+      _progress = null;
     });
 
     _subscription = widget.updateService.startDownload(apkUrl).listen(
@@ -95,12 +95,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
     switch (event.status) {
       case OtaStatus.DOWNLOADING:
+        // Android can emit many identical integer percentages per second.
+        // Keep the bar moving while waiting for a measurable first percent.
         final parsed = int.tryParse(event.value ?? '');
+        if (parsed == null || parsed <= 0 || parsed > 100 ||
+            parsed == _progress) {
+          return;
+        }
         setState(() {
           _phase = _UpdatePhase.downloading;
-          if (parsed != null) {
-            _progress = parsed.clamp(0, 100);
-          }
+          _progress = parsed;
         });
       case OtaStatus.INSTALLING:
         setState(() {
@@ -322,6 +326,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
           borderRadius: BorderRadius.circular(8),
           child: LinearProgressIndicator(
             value: progressValue,
+            semanticsLabel: 'Downloading update',
             minHeight: 8,
             color: colors.accent,
             backgroundColor: colors.surfaceRaised,

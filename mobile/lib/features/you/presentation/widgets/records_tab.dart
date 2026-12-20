@@ -350,8 +350,7 @@ class _RecordsModeSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final activeText = isDark ? colors.background : colors.textPrimary;
+    const activeText = Colors.white;
     final isBestEffort = mode == RecordsMode.bestEffort;
 
     return LayoutBuilder(
@@ -447,8 +446,7 @@ class _FilterChipsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final activeText = isDark ? colors.background : colors.textPrimary;
+    const activeText = Colors.white;
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,

@@ -38,8 +38,7 @@ class YouPillSwitch<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final activeTextColor = isDark ? colors.background : colors.textPrimary;
+    const activeTextColor = Colors.white;
     final selectedIndex = options
         .indexWhere((o) => o.value == value)
         .clamp(0, options.length - 1);
