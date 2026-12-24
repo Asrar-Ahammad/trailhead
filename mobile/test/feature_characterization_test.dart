@@ -200,7 +200,10 @@ void main() {
         (role: ChatRole.assistant, text: 'Good work'),
       ]);
       expect(repository.history.first.role, ChatRole.system);
-      expect(repository.history.first.text, contains('3.11 mi in 25 mins.'));
+      expect(
+        repository.history.first.text,
+        contains('3.11 mi in 25:00 (08:03/mi).'),
+      );
       expect(repository.fallbackCalls, 0);
     },
   );

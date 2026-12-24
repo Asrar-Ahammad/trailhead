@@ -41,6 +41,16 @@ class NotificationsStreakNudgeService {
     await _plugin.initialize(settings: _settings);
   }
 
+  Future<void> milestone(String body) => _plugin.show(
+    id: 4932,
+    title: 'Trailhead · Distance milestone',
+    body: body,
+    notificationDetails: const NotificationDetails(
+      android: AndroidNotificationDetails('trailhead_milestones', 'Training milestones'),
+      iOS: DarwinNotificationDetails(),
+    ),
+  );
+
   Future<void> schedule(StreakNudgeRequestModel request) async {
     await initialize();
     await _plugin.cancel(id: _streakNudgeId);

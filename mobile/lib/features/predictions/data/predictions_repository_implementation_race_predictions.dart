@@ -27,6 +27,8 @@ class PredictionsRepositoryImplementation implements PredictionsRepository {
     final runs = await _isar.runIsars
         .filter()
         .statusEqualTo('completed')
+        .and()
+        .group((q) => q.activityTypeEqualTo('run').or().activityTypeIsNull())
         .sortByStartTimeDesc()
         .limit(limit)
         .findAll();
@@ -47,6 +49,7 @@ class PredictionsRepositoryImplementation implements PredictionsRepository {
     final config = _aiConfig.state;
     if (!config.isConfigured) return null;
 
+    final shareProfile=_preferences.getBool('ai_share_profile')??false;
     final birthDate = DateTime.tryParse(
       _preferences.getString('user_dob') ?? '',
     );
@@ -57,8 +60,8 @@ class PredictionsRepositoryImplementation implements PredictionsRepository {
     final response = await _coachAdviceService.fetch(
       config,
       PredictionsCoachAdviceRequestModel(
-        age: age.toString(),
-        gender: gender,
+        age: shareProfile?age.toString():'Not shared',
+        gender: shareProfile?gender:'Not shared',
         baseline: baseline,
         estimates: estimates,
       ),

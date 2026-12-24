@@ -87,7 +87,7 @@ class DataExportService {
   Future<void> _writeJson(IOSink sink) async {
     final photos = <String, String?>{};
     final preferences = {
-      for (final key in _preferences.getKeys()) key: _preferences.get(key),
+      for (final key in _preferences.getKeys()) if(!key.startsWith('ai_')) key: _preferences.get(key),
     };
     sink.write(
       '{"version":1,"exportedAt":${jsonEncode(DateTime.now().toIso8601String())}',

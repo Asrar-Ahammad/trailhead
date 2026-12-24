@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
+import '../../run_tracking/domain/route_polyline_smoother.dart';
 import 'heatmap_entity_route.dart';
 
 /// Builds filtered, frequency-tiered multi-color heat segments and bounds
@@ -12,15 +13,6 @@ HeatmapData buildHeatmapData(
   final filtered = _filterRoutes(allRoutes, filter, now: now);
 
   if (filtered.isEmpty) return HeatmapData.empty;
-
-  // Spatial bucket size ~0.00018 deg (~18-20 m at mid-latitudes).
-  const cellDegrees = 0.00018;
-
-  int cellKey(double lat, double lng) {
-    final row = (lat / cellDegrees).round();
-    final col = (lng / cellDegrees).round();
-    return row * 1000003 ^ col;
-  }
 
   double minLat = double.infinity;
   double maxLat = -double.infinity;
@@ -40,48 +32,93 @@ HeatmapData buildHeatmapData(
     }
   }
 
-  // Deduplicate overlapping corridors into canonical undirected edges so
-  // repeated runs on the same road render as ONE colored segment instead of
-  // stacking N identical polylines on top of each other.
-  final edgeData = <String, ({LatLng a, LatLng b, Set<String> owners})>{};
+  // Smooth every route first so curves are continuous with zero cell-key gaps.
+  final smoothedRoutes = <({String id, List<LatLng> pts})>[
+    for (final route in filtered)
+      if (route.points.length >= 2)
+        (
+          id: route.clientRunId,
+          pts: smoothRoutePolyline(route.points, segmentsPerSpan: 5),
+        ),
+  ];
 
-  for (final route in filtered) {
-    final pts = route.points;
-    if (pts.length < 2) continue;
+  // Count distinct routes passing within 25 m of each smoothed point so GPS
+  // jitter and differing vertex spacing still warm up overlapping corridors.
+  const proximitySqM = 25.0 * 25.0;
+  int maxRunCount = 1;
+  final routeCounts = <List<int>>[];
 
-    var prevKey = cellKey(pts.first.latitude, pts.first.longitude);
-    for (var i = 1; i < pts.length; i++) {
-      final prev = pts[i - 1];
-      final curr = pts[i];
-      final currKey = cellKey(curr.latitude, curr.longitude);
-      if (prevKey == currKey) continue;
-
-      final lo = prevKey < currKey ? prevKey : currKey;
-      final hi = prevKey < currKey ? currKey : prevKey;
-      final edgeId = '$lo:$hi';
-      final existing = edgeData[edgeId];
-      if (existing != null) {
-        existing.owners.add(route.clientRunId);
-      } else {
-        edgeData[edgeId] = (a: prev, b: curr, owners: <String>{route.clientRunId});
+  for (final route in smoothedRoutes) {
+    final counts = List<int>.filled(route.pts.length, 1);
+    if (smoothedRoutes.length > 1) {
+      for (var pIdx = 0; pIdx < route.pts.length; pIdx++) {
+        final pt = route.pts[pIdx];
+        final owners = <String>{route.id};
+        for (final other in smoothedRoutes) {
+          if (other.id == route.id) continue;
+          final oPts = other.pts;
+          for (var j = 1; j < oPts.length; j++) {
+            if (_perpendicularDistanceSqMeters(pt, oPts[j - 1], oPts[j]) <=
+                proximitySqM) {
+              owners.add(other.id);
+              break;
+            }
+          }
+        }
+        counts[pIdx] = owners.length;
+        if (owners.length > maxRunCount) maxRunCount = owners.length;
       }
-      prevKey = currKey;
     }
+    routeCounts.add(counts);
   }
 
-  int maxRunCount = 1;
+  // Group consecutive spans sharing the same relative heat tier into continuous
+  // multi-point polylines so there are zero breaks or dropped corners.
   final segments = <HeatmapSegment>[];
+  for (var rIdx = 0; rIdx < smoothedRoutes.length; rIdx++) {
+    final pts = smoothedRoutes[rIdx].pts;
+    final counts = routeCounts[rIdx];
+    if (pts.length < 2) continue;
 
-  for (final entry in edgeData.values) {
-    final count = entry.owners.length;
-    if (count > maxRunCount) maxRunCount = count;
-    segments.add(
-      HeatmapSegment(
-        points: [entry.a, entry.b],
-        heatLevel: _heatTier(count),
-        runCount: count,
-      ),
-    );
+    int? activeTier;
+    var activeCount = 1;
+    var chain = <LatLng>[pts.first];
+
+    for (var i = 1; i < pts.length; i++) {
+      final spanCount = math.max(counts[i - 1], counts[i]);
+      final tier = _relativeHeatTier(spanCount, maxRunCount);
+      if (activeTier == null) {
+        activeTier = tier;
+        activeCount = spanCount;
+        chain.add(pts[i]);
+      } else if (tier == activeTier) {
+        if (spanCount > activeCount) activeCount = spanCount;
+        chain.add(pts[i]);
+      } else {
+        if (chain.length >= 2) {
+          segments.add(
+            HeatmapSegment(
+              points: chain,
+              heatLevel: activeTier,
+              runCount: activeCount,
+            ),
+          );
+        }
+        // Start next chain at pts[i - 1] so adjacent tiers join seamlessly.
+        activeTier = tier;
+        activeCount = spanCount;
+        chain = <LatLng>[pts[i - 1], pts[i]];
+      }
+    }
+    if (activeTier != null && chain.length >= 2) {
+      segments.add(
+        HeatmapSegment(
+          points: chain,
+          heatLevel: activeTier,
+          runCount: activeCount,
+        ),
+      );
+    }
   }
 
   // Draw coolest segments first so hotter corridors render cleanly on top.
@@ -220,11 +257,12 @@ HeatmapRouteMatch? findRoutesNearTap(
   );
 }
 
-int _heatTier(int runCount) {
-  if (runCount >= 7) return 3;
-  if (runCount >= 4) return 2;
-  if (runCount >= 2) return 1;
-  return 0;
+int _relativeHeatTier(int runCount, int maxRunCount) {
+  if (runCount <= 1 || maxRunCount <= 1) return 0;
+  final ratio = (runCount - 1) / (maxRunCount - 1);
+  if (ratio >= 0.75) return 3;
+  if (ratio >= 0.45) return 2;
+  return 1;
 }
 
 /// Douglas–Peucker polyline simplification using planar meter approximation.

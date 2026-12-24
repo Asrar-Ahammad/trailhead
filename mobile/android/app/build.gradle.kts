@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -13,6 +14,8 @@ kotlin {
     }
 }
 
+// Keep update signatures stable unless a distribution build is explicitly requested.
+val distribution = providers.environmentVariable("TRAILHEAD_DISTRIBUTION").orNull == "true"
 android {
     namespace = "com.trailhead.trailhead_mobile"
     compileSdk = 36
@@ -35,9 +38,24 @@ android {
         versionName = flutter.versionName
     }
 
+    if (distribution) {
+        val signingFile = rootProject.file("key.properties")
+        require(signingFile.isFile) { "Distribution requires android/key.properties" }
+        val credentials = Properties().apply { signingFile.inputStream().use { load(it) } }
+        fun requiredValue(name: String) = requireNotNull(credentials.getProperty(name)?.takeIf { it.isNotBlank() }) {
+            "Missing distribution signing setting: $name"
+        }
+        signingConfigs.create("distribution") {
+            storeFile = file(requiredValue("storeFile"))
+            storePassword = requiredValue("storePassword")
+            keyAlias = requiredValue("keyAlias")
+            keyPassword = requiredValue("keyPassword")
+        }
+    }
+
     buildTypes {
         getByName("release") {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (distribution) "distribution" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

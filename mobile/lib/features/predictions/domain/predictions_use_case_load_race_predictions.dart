@@ -18,6 +18,23 @@ class LoadRacePredictions {
     ('Marathon', 42195.0),
   ];
 
+  /// Only running activities may be used as race prediction baselines.
+  static bool isRunningActivity(String? activityType) =>
+      (activityType ?? 'run') == 'run';
+
+  /// Filters typed activity records to running activities only so walks do not skew estimates.
+  static List<PredictionRun> filterRunningActivities(
+    Iterable<({double distanceMeters, int durationSeconds, String? activityType})>
+    activities,
+  ) => [
+    for (final activity in activities)
+      if (isRunningActivity(activity.activityType))
+        (
+          distanceMeters: activity.distanceMeters,
+          durationSeconds: activity.durationSeconds,
+        ),
+  ];
+
   Future<RacePredictions?> call() async {
     final runs = await _repository.loadRecentRuns(limit: 10);
     PredictionRun? baseline;

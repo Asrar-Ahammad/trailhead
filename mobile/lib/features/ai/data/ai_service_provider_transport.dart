@@ -9,6 +9,7 @@ class AiProviderTransport {
   final AiConfig config;
   final Dio _dio = Dio(
     BaseOptions(
+      followRedirects: false,
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 45),
       sendTimeout: const Duration(seconds: 15),
@@ -129,7 +130,7 @@ class AiProviderTransport {
 
     final modelName = _model;
     final url =
-        'https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=${config.apiKey}';
+        'https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent';
 
     final payload = <String, dynamic>{'contents': contents};
     if (systemInstruction != null) {
@@ -142,7 +143,7 @@ class AiProviderTransport {
 
     final response = await _dio.post(
       url,
-      options: Options(headers: {'Content-Type': 'application/json'}),
+      options: Options(headers: {'Content-Type': 'application/json','x-goog-api-key':config.apiKey.trim()}),
       data: payload,
     );
 
@@ -173,7 +174,7 @@ class AiProviderTransport {
 
     final modelName = _model;
     final url =
-        'https://generativelanguage.googleapis.com/v1beta/models/$modelName:streamGenerateContent?alt=sse&key=${config.apiKey}';
+        'https://generativelanguage.googleapis.com/v1beta/models/$modelName:streamGenerateContent?alt=sse';
 
     final payload = <String, dynamic>{'contents': contents};
     if (systemInstruction != null) {
@@ -188,7 +189,7 @@ class AiProviderTransport {
       url,
       options: Options(
         responseType: ResponseType.stream,
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json','x-goog-api-key':config.apiKey.trim()},
       ),
       data: payload,
     );
@@ -319,6 +320,9 @@ class AiProviderTransport {
 
   Future<AiConnectionResponseModel> testConnection() async {
     final key = config.apiKey.trim();
+    if (key.isNotEmpty && !config.isConfigured && AiProviderOptions.all.any((o)=>o.id==config.provider)){
+      return const AiConnectionResponseModel(success:false,message:'Enable cloud processing before testing.');
+    }
     if (key.isEmpty) {
       return const AiConnectionResponseModel(
         success: false,
@@ -383,12 +387,12 @@ class AiProviderTransport {
   Future<AiConnectionResponseModel> _testGemini() async {
     final modelName = _model;
     final url =
-        'https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=${config.apiKey.trim()}';
+        'https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent';
 
     final response = await _dio.post(
       url,
       options: Options(
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json','x-goog-api-key':config.apiKey.trim()},
         sendTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 10),
       ),
@@ -454,18 +458,7 @@ class AiProviderTransport {
   String _formatTestError(dynamic e) {
     if (e is DioException) {
       if (e.response != null) {
-        final data = e.response?.data;
-        if (data is Map) {
-          if (data['error'] is Map && data['error']['message'] != null) {
-            return '${data['error']['message']}';
-          }
-          if (data['error'] is String) {
-            return data['error'] as String;
-          }
-          if (data['message'] is String) {
-            return data['message'] as String;
-          }
-        }
+        // Provider error bodies can echo submitted credentials or prompts.
         final code = e.response?.statusCode;
         if (code == 401) return 'Invalid API Key (401 Unauthorized)';
         if (code == 403) return 'Forbidden: Check API Key permissions (403)';
@@ -481,8 +474,8 @@ class AiProviderTransport {
       if (e.type == DioExceptionType.connectionError) {
         return 'Network error. Could not reach AI server.';
       }
-      return e.message ?? 'Unknown connection error';
+      return 'Could not connect to the AI provider.';
     }
-    return e.toString();
+    return 'Could not validate the provider response.';
   }
 }

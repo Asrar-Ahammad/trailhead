@@ -259,9 +259,12 @@ class DataImportService {
     // Restore preferences
     final prefs = _preferences;
     if (request.overwrite) {
-      await prefs.clear();
+      for(final key in prefs.getKeys()){
+        if(!key.startsWith('ai_'))await prefs.remove(key);
+      }
     }
     for (final entry in preferences.entries) {
+      if(entry.key.startsWith('ai_'))continue;
       final val = entry.value;
       if (val is bool) {
         await prefs.setBool(entry.key, val);

@@ -1,3 +1,4 @@
+import 'ai_usage.dart';
 import 'dart:async';
 import 'dart:isolate';
 
@@ -12,13 +13,30 @@ class AiProviderReplyService {
 
   Future<AiProviderReplyResponseModel?> complete(
     AiProviderRequestModel request,
-  ) => compute(_complete, request);
+  ) async {
+    final reply = await compute(_complete, request);
+    if (reply != null && reply.text.trim().isNotEmpty) {
+      unawaited(AiUsage.record(remote: true));
+    }
+    return reply;
+  }
 
   Future<AiConnectionResponseModel> checkConnection(
     AiProviderRequestModel request,
   ) => compute(_checkConnection, request);
 
   Stream<AiProviderReplyResponseModel> stream(AiProviderRequestModel request) {
+    var recorded = false;
+    return _responses(request).map((reply) {
+      if (!recorded && reply.text.trim().isNotEmpty) {
+        recorded = true;
+        unawaited(AiUsage.record(remote: true));
+      }
+      return reply;
+    });
+  }
+
+  Stream<AiProviderReplyResponseModel> _responses(AiProviderRequestModel request) {
     if (kIsWeb) return _withIdleTimeout(_stream(request));
 
     final port = ReceivePort();

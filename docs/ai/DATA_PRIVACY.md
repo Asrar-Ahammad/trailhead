@@ -1,0 +1,5 @@
+# Data boundaries
+Baseline AI credentials were stored and exported in plaintext. Treat old backups as sensitive. Migrate with a verified secure write before removing legacy values. Consent and credentials must stay device-local. Explicit cloud selection is required even after restore. Exclude raw tracks, addresses and unrelated profile fields from model context. Model downloads require user action and disclose network access to the artifact host. Do not log prompts, keys or private responses. Backup exports of generated insights remain sensitive.
+
+## Training reports and coaching
+Reports are calculated locally from completed activity records, without a cloud request. Matching uses dates, type and recorded duration. Journal review uses effort and discomfort only. Free-text notes are not shown in suggestions. No report database or duplicate track history is created. Delete a plan to remove its revision history. Clearing the journal is a separate operation. Removing saved analyses does not remove a voice cache or exported backups. Clear cached speech in voice settings and manage existing exports separately.

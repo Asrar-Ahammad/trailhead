@@ -1,0 +1,5 @@
+# Compatibility gates
+Essential statistics require no weights. First candidates are Qwen3 0.6B and 1.7B Q4_K_M through llama.cpp. Require immutable artifact ID, license, exact size, SHA-256, GGUF metadata and runtime support. Start with 2048 tokens and a 160-token analysis budget. Measure peak RSS, time to first token, sustained generation, thermal behavior and tracking continuity before claiming support. No physical device benchmarks yet. Do not ship weights in the app.
+
+## Pinned candidates
+Use Unsloth conversions of Qwen3 under Apache 2.0. The official Qwen 0.6B catalogue checked during development listed Q8_0 only. The smaller Q4_K_M file from Unsloth matched the publisher's SHA-256 locally. See ModelArtifact.catalogue for full revision, file length and digest. The 1.7B artifact has catalogue metadata only. The runtime is lazily loaded with up to four CPU threads, no GPU layers, thinking off and release on completion. Running the opt-in tests requires TRAILHEAD_TEST_GGUF pointing at the verified 0.6B file. Native build hooks can require network access during development.

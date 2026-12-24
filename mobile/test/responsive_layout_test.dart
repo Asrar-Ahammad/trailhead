@@ -1,3 +1,6 @@
+import 'package:trailhead_mobile/features/heatmap/domain/heatmap_entity_route.dart';
+import 'package:trailhead_mobile/features/heatmap/domain/heatmap_repository_routes.dart';
+import 'package:trailhead_mobile/features/heatmap/state_management/heatmap_bloc_map.dart';
 import 'package:trailhead_mobile/features/goals/state_management/goals_bloc_progress.dart';
 import 'package:trailhead_mobile/features/home/presentation/widgets/goals_progress_card.dart';
 import 'package:trailhead_mobile/features/history/data/history_repository_implementation_share_image.dart';
@@ -59,6 +62,14 @@ import 'package:trailhead_mobile/shared/state_management/global/audio_cubit_ui_s
 import 'package:trailhead_mobile/shared/widgets/shoe_photo.dart';
 
 import 'support/home_fixtures.dart';
+
+class _EmptyHeatmap implements HeatmapRepository {
+  @override
+  Future<List<HeatmapRoute>> loadRoutes() async => const [];
+
+  @override
+  Future<List<RunIsar>> loadRunsByIds(List<String> clientRunIds) async => const [];
+}
 
 const colors = AppColors.dark;
 
@@ -751,7 +762,10 @@ void main() {
               BlocProvider.value(value: units),
               BlocProvider.value(value: haptics),
             ],
-            child: const ProgressTab(runs: []),
+            child: RepositoryProvider<CreateHeatmapBloc>.value(
+              value: () => HeatmapBloc(_EmptyHeatmap()),
+              child: const ProgressTab(runs: []),
+            ),
           ),
         ),
         scale: 1,

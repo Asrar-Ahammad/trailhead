@@ -233,12 +233,15 @@ class _HeatmapPreviewCardBody extends StatelessWidget {
                                     color: colors.textDisabled,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    state.loading
-                                        ? 'Loading routes...'
-                                        : 'Record outdoor runs to light up your map',
-                                    style: AppTextStyles.label(
-                                      color: colors.textSecondary,
+                                  Flexible(
+                                    child: Text(
+                                      state.loading
+                                          ? 'Loading routes...'
+                                          : 'Record outdoor runs to light up your map',
+                                      textAlign: TextAlign.center,
+                                      style: AppTextStyles.label(
+                                        color: colors.textSecondary,
+                                      ),
                                     ),
                                   ),
                                 ],

@@ -11,21 +11,63 @@ class AiConfigCubit extends Cubit<AiConfig> {
   Future<void> _pendingSave = Future<void>.value();
   bool _lastSaveFailed = false;
 
-  void reloadPreference() {
-    if (!isClosed) emit(_repository.load());
+  Future<bool>? _removing;
+  Future<bool> removeKeys() =>
+      _removing ??= _erase().whenComplete(() => _removing = null);
+  Future<bool> _erase() async {
+    if (_repository is! ProviderCredentials) return false;
+    final mode = state.mode == AiMode.disabled ? AiMode.disabled : AiMode.local;
+    emit(
+      AiConfig(
+        mode: mode,
+        assistant: state.assistant,
+        provider: state.provider,
+        model: state.model,
+        apiKey: '',
+      ),
+    );
+    try {
+      await _pendingSave;
+      await (_repository as ProviderCredentials).removeKeys(mode);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> updateConfig({String? provider, String? model, String? apiKey}) {
+  void reloadPreference() {
+    if (!isClosed && _removing == null) emit(_repository.load());
+  }
+
+  Future<void> updateConfig({
+    String? provider,
+    String? model,
+    String? apiKey,
+    AiMode? mode,
+    String? assistant,
+  }) {
+    if (_removing != null) return _removing!.then<void>((_) {});
     final next = AiConfig(
+      mode: mode ?? state.mode,
+      assistant: assistant ?? state.assistant,
       provider: provider ?? state.provider,
       model:
           model ??
           (provider == null
               ? state.model
               : AiProviderOptions.forProvider(provider).defaultModel),
-      apiKey: apiKey ?? state.apiKey,
+      apiKey:
+          apiKey ??
+          (provider != null &&
+                  provider != state.provider &&
+                  _repository is ProviderCredentials
+              ? (_repository as ProviderCredentials).keyFor(provider)
+              : state.apiKey),
     );
-    final unchanged = next.provider == state.provider &&
+    final unchanged =
+        next.mode == state.mode &&
+        next.assistant == state.assistant &&
+        next.provider == state.provider &&
         next.model == state.model &&
         next.apiKey == state.apiKey;
     if (unchanged && !_lastSaveFailed) return _pendingSave;
