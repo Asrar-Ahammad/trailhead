@@ -69,6 +69,11 @@ class _YouScreenState extends State<_YouContent> with SingleTickerProviderStateM
     if (perceivedIndex == _lastSoundIndex) return;
     _lastSoundIndex = perceivedIndex;
 
+    if (perceivedIndex != _currentTabIndex) {
+      _currentTabIndex = perceivedIndex;
+      context.read<YouBloc>().add(ChangeYouTab(perceivedIndex));
+    }
+
     context.read<HapticsCubit>().lightImpact();
     final soundService = context.read<AudioCubit>();
     switch (perceivedIndex) {

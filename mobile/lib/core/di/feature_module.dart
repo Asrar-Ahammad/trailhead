@@ -1,3 +1,17 @@
+import 'dart:async';
+import 'package:trailhead_mobile/features/ai/data/dashboard_reader.dart';
+import 'package:trailhead_mobile/features/ai/state_management/milestone_cubit.dart';
+import 'package:trailhead_mobile/features/ai/data/ai_privacy_repository.dart';
+import 'package:trailhead_mobile/features/ai/data/ai_usage.dart';
+import 'package:trailhead_mobile/features/ai/domain/ai_privacy.dart';
+import '../../features/ai/application/voice_coach.dart';
+import '../../features/ai/data/training_journal.dart';
+import '../../features/ai/data/coach_memory.dart';
+import '../../features/ai/data/nightly_memory_sync.dart';
+import '../../features/ai/application/local_engine.dart';
+import '../../features/ai/data/ai_service_local_mcp_tools.dart';
+import '../../features/ai/data/model_library.dart';
+import '../../features/ai/domain/local_mcp_server.dart';
 import '../../features/run_tracking/data/run_tracking_repository_live_session.dart';
 import '../../features/run_tracking/data/run_tracking_repository_implementation_heading.dart';
 import '../../features/run_tracking/data/run_tracking_service_battery_settings.dart';
@@ -54,6 +68,7 @@ import '../../features/chat/data/chat_repository_implementation_coach_conversati
 import '../../features/chat/data/chat_service_coach_reply.dart';
 import '../../features/chat/domain/chat_repository_coach_conversation.dart';
 import '../../features/chat/domain/chat_use_case_coach_conversation.dart';
+import '../../features/chat/data/chat_history_store.dart';
 import '../../features/chat/state_management/chat_bloc_coach_conversation.dart';
 import '../../features/data_management/data/data_management_repository_implementation_backups.dart';
 import '../../features/data_management/data/data_management_service_export.dart';
@@ -127,8 +142,29 @@ class FeatureModule {
     getIt.registerLazySingleton<PersonalRecordsRepository>(
       () => PersonalRecordsIsar(getIt()),
     );
+    getIt.registerLazySingleton<DashboardReader>(() => DashboardReader(getIt(), getIt()));
+    getIt.registerLazySingleton<PrivacyRepository>(
+      () => DevicePrivacyRepository(getIt(), getIt(), getIt(), getIt(), AiUsage(getIt())),
+    );
+    getIt.registerLazySingleton<VoiceCoach>(()=>VoiceCoach(getIt()));
+    getIt.registerLazySingleton<TrainingJournal>(()=>const TrainingJournal());
+    getIt.registerLazySingleton<CoachMemory>(()=>CoachMemory(getIt()));
+    getIt.registerLazySingleton<NightlyMemorySync>(
+      () => NightlyMemorySync(
+        isar: getIt<Isar>(),
+        prefs: getIt(),
+        memory: getIt<CoachMemory>(),
+        journal: getIt<TrainingJournal>(),
+        tracking: () => getIt<RunTrackerCubit>().state.status != 'idle',
+      ),
+    );
+    getIt.registerLazySingleton<LocalEngine>(LocalEngine.new);
+    getIt.registerLazySingleton<ModelLibrary>(()=>ModelLibrary(getIt(),getIt(),tracking:()=>getIt<RunTrackerCubit>().state.status!='idle'));
+    getIt.registerLazySingleton<MilestoneCubit>(() => MilestoneCubit(getIt(), getIt()));
     getIt.registerLazySingleton<RunAnalysisService>(
       () => RunAnalysisService(
+        milestones: getIt(),
+        library:getIt(),tracking:()=>getIt<RunTrackerCubit>().state.status!='idle',
         isar: getIt<Isar>(),
         preferences: getIt(),
         aiConfigCubit: getIt(),
@@ -161,6 +197,7 @@ class FeatureModule {
     );
     getIt.registerLazySingleton<RunTrackerCubit>(
       () => RunTrackerCubit(
+        voice:getIt(),
         sessions: getIt(),
         preferences: getIt(),
         shoeService: getIt(),
@@ -376,13 +413,43 @@ class FeatureModule {
     getIt.registerLazySingleton<ChatCoachReplyService>(
       () => ChatCoachReplyService(getIt()),
     );
+    getIt.registerLazySingleton<LocalMcpServer>(
+      () => createLocalMcpServer(
+        isar: getIt<Isar>(),
+        goals: getIt<GoalsRepository>(),
+        progress: getIt<GoalProgressRepository>(),
+        prefs: getIt(),
+      ),
+    );
     getIt.registerLazySingleton<ChatRepository>(
-      () => ChatRepositoryImplementation(getIt(), getIt(), getIt()),
+      () => ChatRepositoryImplementation(
+        getIt(),
+        getIt(),
+        getIt(),
+        getIt(),
+        getIt(),
+        getIt(),
+        library: getIt<ModelLibrary>(),
+        engine: getIt<LocalEngine>(),
+        nightlyMemory: getIt<NightlyMemorySync>(),
+        mcpServer: getIt<LocalMcpServer>(),
+      ),
     );
-    getIt.registerLazySingleton<ChatCoachConversation>(
-      () => ChatCoachConversation(getIt()),
+    getIt.registerFactory<ChatCoachConversation>(() {
+      final config = getIt<AiConfigCubit>();
+      final session = config.state;
+      return ChatCoachConversation(
+        getIt(),
+        sessionValid: () =>
+            config.state.mode == session.mode &&
+            config.state.provider == session.provider &&
+            config.state.model == session.model,
+      );
+    });
+    getIt.registerLazySingleton<ChatHistoryStore>(ChatHistoryStore.new);
+    getIt.registerFactory<ChatBloc>(
+      () => ChatBloc(getIt(), historyStore: getIt<ChatHistoryStore>()),
     );
-    getIt.registerFactory<ChatBloc>(() => ChatBloc(getIt()));
   }
 
   static void _registerDataManagement(GetIt getIt) {
@@ -401,6 +468,12 @@ class FeatureModule {
           getIt<HapticsCubit>().reloadPreference();
           getIt<GoalsCubit>().reload();
           getIt<ProfilePhotoCubit>().reloadPreference();
+          if (getIt.isRegistered<NightlyMemorySync>()) {
+            unawaited(getIt<NightlyMemorySync>().refreshNow());
+          }
+          if (getIt.isRegistered<RunAnalysisService>()) {
+            unawaited(getIt<RunAnalysisService>().refreshPerformanceSummary());
+          }
         },
       ),
     );

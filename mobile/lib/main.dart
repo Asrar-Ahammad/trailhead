@@ -1,3 +1,7 @@
+import 'package:trailhead_mobile/features/ai/data/dashboard_reader.dart';
+import 'package:trailhead_mobile/features/ai/state_management/milestone_cubit.dart';
+import 'package:trailhead_mobile/features/ai/domain/ai_privacy.dart';
+import 'features/ai/domain/ai_repository_configuration.dart';
 import 'features/stats/data/models/best_effort_cache_isar.dart';
 import 'features/run_tracking/state_management/run_tracking_bloc_heading.dart';
 import 'features/run_tracking/state_management/run_tracking_bloc_permissions.dart';
@@ -96,6 +100,12 @@ void main() async {
     initialThemeMode: initialThemeMode,
   );
 
+  final credentials=getIt<AiConfigurationRepository>();
+  if(credentials is ProviderCredentials){
+    (credentials as ProviderCredentials).initialize().then((_){
+      getIt<AiConfigCubit>().reloadPreference();
+    }).catchError((Object _){debugPrint('Secure credentials unavailable. Local statistics remain available.');});
+  }
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     try {
       await getIt<NotificationsRepository>().initialize().timeout(
@@ -116,6 +126,9 @@ void main() async {
         BlocProvider.value(value: getIt<AudioCubit>()),
         BlocProvider.value(value: getIt<NavigationCubit>()),
         BlocProvider.value(value: getIt<ProfilePhotoCubit>()),
+        BlocProvider.value(value: getIt<MilestoneCubit>()),
+        RepositoryProvider<DashboardReader>(create: (_) => getIt<DashboardReader>()),
+        RepositoryProvider<PrivacyRepository>(create: (_) => getIt<PrivacyRepository>()),
         BlocProvider.value(value: getIt<AiConfigCubit>()),
         BlocProvider.value(value: getIt<RunTrackerCubit>()),
         BlocProvider.value(value: getIt<GoalsCubit>()),

@@ -1,0 +1,2 @@
+# Intelligence boundaries
+A completed activity is the source of truth. Build evidence from typed values and bounded comparable runs. Render metrics deterministically. Local model output must pass validation before display. Never substitute a cloud call when the model fails. Do not block a tracking transaction on generation. Discard stale results when activity identity, inputs or consent change. Keep native inference serialized, cancellable and unloaded while tracking. The status document distinguishes proposed components from shipped ones.

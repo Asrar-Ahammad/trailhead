@@ -60,19 +60,17 @@ class SettingsCardGroup extends StatelessWidget {
       }
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
+        side: BorderSide(
           color: colors.border.withValues(alpha: 0.55),
           width: 1,
         ),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(23),
-        child: Column(children: items),
-      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: items),
     );
   }
 }

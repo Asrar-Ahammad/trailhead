@@ -16,6 +16,8 @@ class JellyNavAction extends StatefulWidget {
     required this.onTap,
     required this.navBar,
     this.busy = false,
+    this.buttonKey,
+    this.jiggleToken = 0,
   });
 
   final bool visible;
@@ -25,25 +27,33 @@ class JellyNavAction extends StatefulWidget {
   final VoidCallback onTap;
   final Widget navBar;
   final bool busy;
+  final GlobalKey? buttonKey;
+  final int jiggleToken;
 
   @override
   State<JellyNavAction> createState() => _JellyNavActionState();
 }
 
 class _JellyNavActionState extends State<JellyNavAction>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static final _showSpring = SpringDescription.withDampingRatio(
     mass: 1.0,
-    stiffness: 178.0,
-    ratio: 0.48,
+    stiffness: 185.0,
+    ratio: 0.56,
   );
   static final _hideSpring = SpringDescription.withDampingRatio(
     mass: 1.0,
-    stiffness: 235.0,
-    ratio: 0.55,
+    stiffness: 240.0,
+    ratio: 0.62,
+  );
+  static final _jiggleSpring = SpringDescription.withDampingRatio(
+    mass: 1.0,
+    stiffness: 340.0,
+    ratio: 0.44,
   );
 
   late final AnimationController _controller;
+  late final AnimationController _jiggleController;
   bool _pressed = false;
   late IconData _icon;
   late String _tooltip;
@@ -63,6 +73,23 @@ class _JellyNavActionState extends State<JellyNavAction>
       vsync: this,
       value: widget.visible ? 1.0 : 0.0,
     );
+    _jiggleController = AnimationController.unbounded(
+      vsync: this,
+      value: 0.0,
+    );
+  }
+
+  void _triggerJiggle() {
+    if (!widget.visible || MediaQuery.disableAnimationsOf(context)) return;
+    _jiggleController.animateWith(
+      SpringSimulation(
+        _jiggleSpring,
+        0.0,
+        0.0,
+        6.2,
+        snapToEnd: true,
+      ),
+    );
   }
 
   @override
@@ -71,6 +98,9 @@ class _JellyNavActionState extends State<JellyNavAction>
     // Keep the outgoing action intact until it disappears behind the pill.
     if (widget.visible) _rememberAction();
     if (!widget.visible || widget.busy) _pressed = false;
+    if (oldWidget.jiggleToken != widget.jiggleToken) {
+      _triggerJiggle();
+    }
     if (oldWidget.visible == widget.visible) return;
     final target = widget.visible ? 1.0 : 0.0;
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -99,6 +129,7 @@ class _JellyNavActionState extends State<JellyNavAction>
   @override
   void dispose() {
     _controller.dispose();
+    _jiggleController.dispose();
     super.dispose();
   }
 
@@ -112,29 +143,41 @@ class _JellyNavActionState extends State<JellyNavAction>
         onTapUp: _busy ? null : (_) => setState(() => _pressed = false),
         onTapCancel: _busy ? null : () => setState(() => _pressed = false),
         onTap: _busy ? null : widget.onTap,
-        child: AnimatedScale(
-          scale: (_pressed && !reduceMotion) ? 0.92 : 1.0,
-          duration: const Duration(milliseconds: 100),
-          curve: Curves.easeOut,
-          child: Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: widget.colors.accent,
-              shape: BoxShape.circle,
-            ),
-            child: _busy
-                ? Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        color: widget.colors.background,
-                        strokeWidth: 2.5,
+        child: AnimatedBuilder(
+          animation: _jiggleController,
+          builder: (context, child) {
+            final jiggle = _jiggleController.value.clamp(-0.4, 0.4);
+            return Transform.scale(
+              scaleX: 1.0 + jiggle * 0.24,
+              scaleY: 1.0 - jiggle * 0.20,
+              child: child,
+            );
+          },
+          child: AnimatedScale(
+            scale: (_pressed && !reduceMotion) ? 0.92 : 1.0,
+            duration: const Duration(milliseconds: 100),
+            curve: Curves.easeOut,
+            child: Container(
+              key: widget.buttonKey,
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: widget.colors.accent,
+                shape: BoxShape.circle,
+              ),
+              child: _busy
+                  ? Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          color: widget.colors.background,
+                          strokeWidth: 2.5,
+                        ),
                       ),
-                    ),
-                  )
-                : Icon(_icon, color: widget.colors.background, size: 24),
+                    )
+                  : Icon(_icon, color: widget.colors.background, size: 24),
+            ),
           ),
         ),
       ),
@@ -145,17 +188,18 @@ class _JellyNavActionState extends State<JellyNavAction>
       child: fabButton,
       builder: (context, button) {
         // Changing the trailing space already moves the pill. Measure the
-        // liquid neck from that moving edge, in the button's paint space.
-        final travel = _controller.value.clamp(-0.18, 1.2);
+        // metaball bridge from that moving edge, in the button's paint space.
+        final travel = _controller.value.clamp(-0.12, 1.16);
         final t = travel.clamp(0.0, 1.0);
         final stretch = math.sin(math.pi * t);
-        final rebound = math.max(0.0, travel - 1);
+        final rebound = math.max(0.0, travel - 1.0);
         final impact = math.max(0.0, -travel);
-        final space = 72.0 * math.max(0.0, travel) + 16 * stretch;
-        final shift = 10 * stretch;
-        final scaleX = 0.56 + 0.44 * t + 0.21 * stretch - 0.8 * rebound;
-        final scaleY = 0.56 + 0.44 * t - 0.16 * stretch + 0.68 * rebound;
-        final pillY = 1 + 0.055 * stretch - 0.58 * impact;
+        final space = 72.0 * math.max(0.0, travel) + 8.0 * stretch;
+        final shift = 4.5 * stretch;
+        final scaleX = 0.62 + 0.38 * t + 0.11 * stretch - 0.35 * rebound;
+        final scaleY = 0.62 + 0.38 * t - 0.08 * stretch + 0.30 * rebound;
+        final pillY = 1.0 + 0.028 * stretch - 0.18 * impact;
+        final pillX = 1.0 + 0.05 * impact;
 
         return Stack(
           clipBehavior: Clip.none,
@@ -172,22 +216,21 @@ class _JellyNavActionState extends State<JellyNavAction>
                     excluding: !widget.visible,
                     child: Opacity(
                       opacity: const Interval(
-                        0.06,
-                        0.38,
+                        0.04,
+                        0.36,
                         curve: Curves.easeOut,
                       ).transform(t),
                       child: CustomPaint(
-                        painter: t > 0.24 && t < 0.96
-                            ? _JellyNeck(
-                                progress: t,
-                                pillEdge: 60 - space,
-                                pillRadius: 30 * pillY,
-                                center: 30 + shift,
-                                rx: 30 * scaleX,
-                                ry: 30 * scaleY,
-                                color: widget.colors.accent,
-                              )
-                            : null,
+                        painter: _MetaballBridge(
+                          progress: t,
+                          pillEdge: 60.0 - space,
+                          pillRadiusY: 30.0 * pillY,
+                          fabCenterX: 30.0 + shift,
+                          fabRadiusX: 30.0 * scaleX,
+                          fabRadiusY: 30.0 * scaleY,
+                          pillColor: widget.colors.surfaceRaised,
+                          fabColor: widget.colors.accent,
+                        ),
                         child: Transform.translate(
                           offset: Offset(shift, 0),
                           child: Transform.scale(
@@ -206,7 +249,7 @@ class _JellyNavActionState extends State<JellyNavAction>
               padding: EdgeInsets.only(right: space),
               child: Transform.scale(
                 alignment: Alignment.centerRight,
-                scaleX: 1 + 0.12 * impact,
+                scaleX: pillX,
                 scaleY: pillY,
                 child: widget.navBar,
               ),
@@ -218,75 +261,118 @@ class _JellyNavActionState extends State<JellyNavAction>
   }
 }
 
-/// Two mirrored curves stretch between the pill and the button. Their waist
-/// pinches closed first, leaving a short rounded lip on each side of the snap.
-class _JellyNeck extends CustomPainter {
-  const _JellyNeck({
+double _smoothstep(double value) {
+  final x = value.clamp(0.0, 1.0);
+  return x * x * (3.0 - 2.0 * x);
+}
+
+/// Continuous metaball bridge spanning smoothly between the pill's right
+/// semicircular cap and the FAB circle with a pill-to-accent gradient.
+class _MetaballBridge extends CustomPainter {
+  const _MetaballBridge({
     required this.progress,
     required this.pillEdge,
-    required this.pillRadius,
-    required this.center,
-    required this.rx,
-    required this.ry,
-    required this.color,
+    required this.pillRadiusY,
+    required this.fabCenterX,
+    required this.fabRadiusX,
+    required this.fabRadiusY,
+    required this.pillColor,
+    required this.fabColor,
   });
 
-  final double progress, pillEdge, pillRadius, center, rx, ry;
-  final Color color;
+  final double progress;
+  final double pillEdge;
+  final double pillRadiusY;
+  final double fabCenterX;
+  final double fabRadiusX;
+  final double fabRadiusY;
+  final Color pillColor;
+  final Color fabColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final left = center - rx;
-    final gap = left - pillEdge;
-    if (gap <= -14) return;
-    final pinch = const Interval(
-      0.58,
-      0.91,
-      curve: Curves.easeInOut,
-    ).transform(progress);
-    final release = const Interval(
-      0.91,
-      0.96,
-      curve: Curves.easeOut,
-    ).transform(progress);
-    final contact = ((gap + 14) / 10).clamp(0.0, 1.0);
-    final h =
-        math.min(ry * 0.92, 23.0) *
-        contact *
-        (1 - 0.34 * pinch) *
-        (1 - release);
-    final waist = h * 0.69 * (1 - pinch);
-    final mid = (left + pillEdge) / 2;
-    canvas.translate(0, size.height / 2);
+    const pillRadiusX = 30.0;
+    final pillCenterX = pillEdge - pillRadiusX;
+    final fabLeft = fabCenterX - fabRadiusX;
+    final gap = fabLeft - pillEdge;
 
-    void lip(double edge, double radiusX, double radiusY, double direction) {
-      // Begin just inside each ellipse to avoid a hairline at the join.
-      final inset = radiusX * (1 - math.sqrt(1 - h * h / (radiusY * radiusY)));
-      final root = edge - direction * (inset + 1);
-      final tip = mid + (edge - mid) * release;
-      final span = tip - root;
-      if (span * direction <= 0) return;
-      final path = Path()
-        ..moveTo(root, -h)
-        ..cubicTo(
-          root + span * 0.28,
-          -waist,
-          tip - span * 0.48,
-          -waist,
-          tip,
-          -waist,
-        )
-        ..lineTo(tip, waist)
-        ..cubicTo(tip - span * 0.48, waist, root + span * 0.28, waist, root, h)
-        ..close();
-      canvas.drawPath(path, Paint()..color = color);
-    }
+    // Fade the bridge smoothly at both ends of travel and as separation grows,
+    // avoiding any abrupt pop-in/out or sharp pinching horns.
+    final openFade = _smoothstep(progress / 0.16);
+    final closeFade = 1.0 - _smoothstep((progress - 0.80) / 0.20);
+    final gapFade = 1.0 - _smoothstep(gap / 22.0);
+    final strength = (openFade * closeFade * gapFade).clamp(0.0, 1.0);
+    if (strength <= 0.004 || gap <= -pillRadiusX * 0.85) return;
 
-    lip(pillEdge, 30, pillRadius, 1);
-    lip(left, rx, ry, -1);
+    final alpha = _smoothstep(strength / 0.45);
+    if (alpha <= 0.004) return;
+
+    final angle = 0.42 + 0.42 * strength;
+    final cosAngle = math.cos(angle);
+    final sinAngle = math.sin(angle);
+
+    // Anchor slightly inside each cap/circle so joins stay seamless.
+    final pX = pillCenterX + pillRadiusX * cosAngle;
+    final pY = pillRadiusY * sinAngle;
+    final fX = fabCenterX - fabRadiusX * cosAngle;
+    final fY = fabRadiusY * sinAngle;
+    final span = fX - pX;
+    if (span <= 1.0) return;
+
+    final waistY = math.min(pY, fY) * (0.34 + 0.52 * strength);
+    final midY = size.height * 0.5;
+    final handle = span * 0.42;
+
+    final path = Path()
+      ..moveTo(pX, midY - pY)
+      ..cubicTo(
+        pX + handle,
+        midY - waistY,
+        fX - handle,
+        midY - waistY,
+        fX,
+        midY - fY,
+      )
+      ..lineTo(fX, midY + fY)
+      ..cubicTo(
+        fX - handle,
+        midY + waistY,
+        pX + handle,
+        midY + waistY,
+        pX,
+        midY + pY,
+      )
+      ..close();
+
+    final maxY = math.max(pY, fY);
+    final gradient = LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: [
+        pillColor.withValues(alpha: alpha),
+        Color.lerp(pillColor, fabColor, 0.55)!.withValues(alpha: alpha),
+        fabColor.withValues(alpha: alpha),
+      ],
+      stops: const [0.0, 0.52, 1.0],
+    );
+    final paint = Paint()
+      ..isAntiAlias = true
+      ..shader = gradient.createShader(
+        Rect.fromLTRB(pX, midY - maxY, fX, midY + maxY),
+      );
+
+    canvas.drawPath(path, paint);
   }
 
   @override
-  bool shouldRepaint(_JellyNeck old) =>
-      old.progress != progress || old.color != color;
+  bool shouldRepaint(covariant _MetaballBridge oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.pillEdge != pillEdge ||
+        oldDelegate.pillRadiusY != pillRadiusY ||
+        oldDelegate.fabCenterX != fabCenterX ||
+        oldDelegate.fabRadiusX != fabRadiusX ||
+        oldDelegate.fabRadiusY != fabRadiusY ||
+        oldDelegate.pillColor != pillColor ||
+        oldDelegate.fabColor != fabColor;
+  }
 }

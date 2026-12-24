@@ -1,3 +1,9 @@
+import '../../ai/application/voice_coach.dart';
+import '../../ai/presentation/journal_screen.dart';
+import '../../../core/di/dependency_injection.dart';
+import '../../run_tracking/application/run_analysis_service.dart';
+import '../../../shared/state_management/global/ai_config_cubit.dart';
+import '../../ai/domain/ai_config.dart';
 import '../domain/history_use_case_biometrics.dart';
 import 'widgets/history_widget_biometrics.dart';
 import 'widgets/history_primary_metric.dart';
@@ -8,6 +14,7 @@ import '../state_management/history_bloc_activity_actions.dart';
 import '../../../shared/state_management/async_value.dart';
 import '../../../shared/state_management/global/shoes_cubit_inventory.dart';
 import '../../shoes/domain/shoes_repository_inventory.dart';
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'widgets/history_widget_shoe_card.dart';
@@ -47,6 +54,52 @@ class RunDetailScreen extends StatefulWidget {
 }
 
 class _RunDetailScreenState extends State<RunDetailScreen> {
+  bool _analyzing=false;
+  bool _cancelRequested = false;
+  String? _streamingAnalysis;
+  bool _startedVoice = false;
+  int _voiceAttempt = 0;
+  Future<void> _analyze({bool remove=false})async{
+    final service=getIt<RunAnalysisService>();
+    if(_analyzing)return;
+    if(remove){
+      final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+        title:const Text('Delete analysis?'),content:const Text('Your saved activity will stay unchanged.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete'))]));
+      if(ok!=true||!mounted)return;
+    }
+    setState((){
+      _analyzing=true;
+      _cancelRequested=false;
+      _streamingAnalysis=null;
+    });
+    try{
+      if(remove){await service.clear(widget.run);}
+      else if(await service.generateAnalysisForRun(
+            widget.run,
+            manual:true,
+            onProgress:(partial){
+              if(mounted && _analyzing){
+                setState(()=>_streamingAnalysis=partial);
+              }
+            },
+          )==null && mounted && !_cancelRequested){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Analysis unavailable. Check your activity, model or processing settings.')));
+      }
+    } catch(_){
+      if(mounted && !_cancelRequested){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not update analysis.')));
+      }
+    }finally{
+      if(mounted){
+        setState((){
+          _analyzing=false;
+          _cancelRequested=false;
+          _streamingAnalysis=null;
+        });
+      }
+    }
+  }
   late final HistoryRouteBloc _route;
   late final HistoryActionsBloc _actions;
   late final ScrollController _scrollController;
@@ -61,6 +114,12 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
   @override
   void dispose() {
+    if (_startedVoice && getIt.isRegistered<VoiceCoach>()) {
+      final voice = getIt<VoiceCoach>();
+      if (voice.isSpeaking.value || voice.isPreparing.value) {
+        unawaited(voice.stop());
+      }
+    }
     _scrollController.dispose();
     _actions.close();
     _route.close();
@@ -278,7 +337,396 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                     color: retroColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 20),
+                if (run.status == 'completed' &&
+                    getIt.isRegistered<RunAnalysisService>()) ...[
+                  const SizedBox(height: 14),
+                  BlocBuilder<AiConfigCubit, AiConfig>(
+                    builder: (context, config) {
+                      final hasJournal =
+                          run.clientRunId != null && run.clientRunId!.isNotEmpty;
+                      final canAnalyze = config.mode != AiMode.disabled;
+                      final analyzeLabel = _analyzing
+                          ? 'Analyzing…'
+                          : config.mode == AiMode.cloud
+                          ? 'Analyze (${config.provider})'
+                          : run.aiAnalysis == null
+                          ? 'Analyze'
+                          : 'Refresh';
+                      return Row(
+                        children: [
+                          if (hasJournal)
+                            Expanded(
+                              child: Material(
+                                color: retroColors.surface,
+                                borderRadius: BorderRadius.circular(16),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () => AppNavigator.push<void>(
+                                    context,
+                                    AppNavigator.materialPageRoute<void>(
+                                      builder: (_) =>
+                                          JournalScreen(run.clientRunId!),
+                                    ),
+                                  ),
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 46,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: retroColors.border.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          PhosphorIcons.notePencil,
+                                          size: 18,
+                                          color: retroColors.textPrimary,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            'Journal',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.bodyMediumBold(
+                                              color: retroColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (hasJournal && canAnalyze)
+                            const SizedBox(width: 10),
+                          if (canAnalyze)
+                            Expanded(
+                              child: Material(
+                                color: retroColors.accent.withValues(
+                                  alpha: _analyzing ? 0.08 : 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: _analyzing ? null : () => _analyze(),
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 46,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: retroColors.accent.withValues(
+                                          alpha: _analyzing ? 0.25 : 0.45,
+                                        ),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        if (_analyzing)
+                                          SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: retroColors.accent,
+                                            ),
+                                          )
+                                        else
+                                          Icon(
+                                            PhosphorIcons.sparkleFill,
+                                            size: 18,
+                                            color: retroColors.accent,
+                                          ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            analyzeLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.bodyMediumBold(
+                                              color: retroColors.accent,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_analyzing && config.mode == AiMode.local) ...[
+                            const SizedBox(width: 10),
+                            Material(
+                              color: retroColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () {
+                                  _cancelRequested = true;
+                                  getIt<RunAnalysisService>()
+                                      .library
+                                      .engine
+                                      .cancel();
+                                },
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 46,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: retroColors.border.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    'Cancel',
+                                    style: AppTextStyles.bodyMediumBold(
+                                      color: retroColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+                ],
+                if ((_streamingAnalysis != null &&
+                        _streamingAnalysis!.isNotEmpty) ||
+                    (run.aiAnalysis != null &&
+                        run.aiAnalysis!.isNotEmpty)) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'AI // PERFORMANCE ANALYSIS',
+                    style: GoogleFonts.pixelifySans(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.2,
+                      color: retroColors.accent,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: retroColors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: retroColors.border.withValues(alpha: 0.6),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 3,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: retroColors.accent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    PhosphorIcons.sparkleFill,
+                                    color: retroColors.accent,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      _streamingAnalysis != null
+                                          ? 'COACH INTEL · WRITING'
+                                          : 'COACH INTEL',
+                                      style: AppTextStyles.labelCaps(
+                                        color: retroColors.accent,
+                                      ).copyWith(fontSize: 11),
+                                    ),
+                                  ),
+                                  if (getIt.isRegistered<VoiceCoach>() &&
+                                      !_analyzing)
+                                    Builder(
+                                      builder: (context) {
+                                        final voice = getIt<VoiceCoach>();
+                                        return ListenableBuilder(
+                                          listenable: Listenable.merge([
+                                            voice.isPreparing,
+                                            voice.isSpeaking,
+                                          ]),
+                                          builder: (context, _) {
+                                            final preparing =
+                                                voice.isPreparing.value;
+                                            final speaking =
+                                                voice.isSpeaking.value;
+                                            if (preparing || speaking) {
+                                              return IconButton(
+                                                tooltip: 'Stop',
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      minWidth: 44,
+                                                      minHeight: 44,
+                                                    ),
+                                                padding: EdgeInsets.zero,
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                icon: preparing
+                                                    ? SizedBox(
+                                                        width: 18,
+                                                        height: 18,
+                                                        child: CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: retroColors
+                                                              .accent,
+                                                        ),
+                                                      )
+                                                    : Icon(
+                                                        Icons.stop_rounded,
+                                                        size: 20,
+                                                        color:
+                                                            retroColors.accent,
+                                                      ),
+                                                onPressed: () {
+                                                  _voiceAttempt++;
+                                                  unawaited(voice.stop());
+                                                },
+                                              );
+                                            }
+                                            return IconButton(
+                                              tooltip: 'Listen',
+                                              constraints: const BoxConstraints(
+                                                minWidth: 44,
+                                                minHeight: 44,
+                                              ),
+                                              padding: EdgeInsets.zero,
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: Icon(
+                                                Icons.volume_up_outlined,
+                                                size: 20,
+                                                color: retroColors.textPrimary,
+                                              ),
+                                              onPressed: () async {
+                                                final attempt = ++_voiceAttempt;
+                                                _startedVoice = true;
+                                                bool ok = false;
+                                                try {
+                                                  final raw =
+                                                      run.aiAnalysis ?? '';
+                                                  final spokenLines = raw
+                                                      .split('\n')
+                                                      .map((l) => l.trim())
+                                                      .where(
+                                                        (l) =>
+                                                            l.isNotEmpty &&
+                                                            !l.startsWith(
+                                                              'On device ·',
+                                                            ) &&
+                                                            !l.startsWith(
+                                                              'Cloud ·',
+                                                            ) &&
+                                                            !l.startsWith(
+                                                              'Statistics ·',
+                                                            ),
+                                                      )
+                                                      .join(' ');
+                                                  ok = await voice.speakLong(
+                                                    spokenLines.isNotEmpty
+                                                        ? spokenLines
+                                                        : spokenActivity(run),
+                                                  );
+                                                } catch (_) {}
+                                                if (!ok &&
+                                                    mounted &&
+                                                    attempt == _voiceAttempt) {
+                                                  ScaffoldMessenger.of(
+                                                    this.context,
+                                                  ).showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text(
+                                                        'Voice unavailable. Check English voices under On device.',
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
+                                              },
+                                            );
+                                          },
+                                        );
+                                      },
+                                    ),
+                                  IconButton(
+                                    tooltip: 'Delete analysis',
+                                    constraints: const BoxConstraints(
+                                      minWidth: 44,
+                                      minHeight: 44,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      size: 20,
+                                      color: _analyzing
+                                          ? retroColors.textDisabled
+                                          : retroColors.error,
+                                    ),
+                                    onPressed: _analyzing
+                                        ? null
+                                        : () => _analyze(remove: true),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              _CoachAnalysisBody(
+                                text: _streamingAnalysis ?? run.aiAnalysis!,
+                                colors: retroColors,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
 
                 // 3. Hero Primary 3-Metric Panel (Distance, Time, Pace)
                 Container(
@@ -378,7 +826,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                         HistoryBiometricTile(
                           retroColors,
                           PhosphorIcons.trendUp,
-                          'Elevation',
+                          'Elevation gain',
                           elevation == null
                               ? '—'
                               : useMiles
@@ -453,78 +901,6 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
                 // 7. Results Section (PRs / Records)
                 ResultsSection(run: run),
-
-                // 8. Detailed AI Coaching Breakdown
-                if (run.aiAnalysis != null && run.aiAnalysis!.isNotEmpty) ...[
-                  const SizedBox(height: 28),
-                  Text(
-                    'AI // PERFORMANCE ANALYSIS',
-                    style: GoogleFonts.pixelifySans(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2,
-                      color: retroColors.accent,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: retroColors.surface,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: retroColors.border.withValues(alpha: 0.6),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 3,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: retroColors.accent,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    PhosphorIcons.sparkleFill,
-                                    color: retroColors.accent,
-                                    size: 16,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'COACH INTEL',
-                                    style: AppTextStyles.labelCaps(
-                                      color: retroColors.accent,
-                                    ).copyWith(fontSize: 11),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                run.aiAnalysis!,
-                                style: GoogleFonts.spaceGrotesk(
-                                  fontSize: 13,
-                                  height: 1.5,
-                                  color: retroColors.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
 
                 // 9. AI Summary (Short)
                 if (run.aiSummary != null && run.aiSummary!.isNotEmpty) ...[
@@ -1151,3 +1527,87 @@ String _metricLabel(double? value, int decimals, String unit) =>
     value != null && value > 0
     ? '${value.toStringAsFixed(decimals)} $unit'
     : '—';
+
+class _CoachAnalysisBody extends StatelessWidget {
+  const _CoachAnalysisBody({required this.text, required this.colors});
+
+  final String text;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = text
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    String? source;
+    final body = <String>[];
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (i == 0 &&
+          (line.startsWith('On device ·') ||
+              line.startsWith('Cloud ·') ||
+              line.startsWith('Statistics ·'))) {
+        source = line;
+      } else {
+        body.add(line);
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < body.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _buildLine(body[i]),
+        ],
+        if (source != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            source,
+            style: AppTextStyles.label(
+              color: colors.textSecondary,
+            ).copyWith(fontSize: 11),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLine(String line) {
+    final match = RegExp(
+      r'^(Takeaway|Context|Insight|Next|Next step|What went well|What to watch):\s*(.+)$',
+      caseSensitive: false,
+    ).firstMatch(line);
+    if (match == null) {
+      return Text(
+        line,
+        style: GoogleFonts.spaceGrotesk(
+          fontSize: 13.5,
+          height: 1.45,
+          color: colors.textPrimary,
+        ),
+      );
+    }
+    return RichText(
+      text: TextSpan(
+        style: GoogleFonts.spaceGrotesk(
+          fontSize: 13.5,
+          height: 1.45,
+          color: colors.textPrimary,
+        ),
+        children: [
+          TextSpan(
+            text: '${match.group(1)}: ',
+            style: GoogleFonts.spaceGrotesk(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: colors.accent,
+            ),
+          ),
+          TextSpan(text: match.group(2)!),
+        ],
+      ),
+    );
+  }
+}

@@ -26,6 +26,31 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "trailhead/model_device")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "resources") {
+                    result.notImplemented()
+                } else {
+                    try {
+                        val memory = android.app.ActivityManager.MemoryInfo()
+                        getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
+                        val power = getSystemService(android.os.PowerManager::class.java)
+                        val network = getSystemService(android.net.ConnectivityManager::class.java)
+                        val caps = network.getNetworkCapabilities(network.activeNetwork)
+                        result.success(mapOf(
+                            "storage" to noBackupFilesDir.absolutePath,
+                            "free" to noBackupFilesDir.usableSpace,
+                            "total" to memory.totalMem, "available" to memory.availMem,
+                            "low" to memory.lowMemory,
+                            "arm64" to (android.os.Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")),
+                            "wifi" to (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true),
+                            "hot" to (Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= 3),
+                            "saving" to power.isPowerSaveMode))
+                    } catch (_: Exception) {
+                        result.error("resources","Device information unavailable",null)
+                    }
+                }
+            }
         downloadsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "trailhead/downloads")
         downloadsChannel?.setMethodCallHandler { call, result ->
             if (call.method == "saveToDownloads") {

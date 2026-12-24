@@ -232,7 +232,8 @@ class _HeatmapContentState extends State<_HeatmapContent> {
           )
         : allSegments;
 
-    final glow = <Polyline>[];
+    final outerGlow = <Polyline>[];
+    final innerGlow = <Polyline>[];
     final core = <Polyline>[];
 
     for (final segment in segments) {
@@ -240,12 +241,22 @@ class _HeatmapContentState extends State<_HeatmapContent> {
       final width = HeatmapPalette.strokeWidthForLevel(segment.heatLevel);
       final opacity = HeatmapPalette.opacityForLevel(segment.heatLevel);
 
-      // Soft outer glow on EVERY tier (including level 0) so routes pop cleanly.
-      glow.add(
+      // Subtle soft thermal halo so smoothed routes look crisp without heavy bloom.
+      outerGlow.add(
         Polyline(
           points: segment.points,
-          strokeWidth: width * 2.8,
-          color: color.withValues(alpha: 0.24 + segment.heatLevel * 0.06),
+          strokeWidth: width * 2.4,
+          color: color.withValues(alpha: 0.04 + segment.heatLevel * 0.02),
+          strokeCap: StrokeCap.round,
+          strokeJoin: StrokeJoin.round,
+        ),
+      );
+
+      innerGlow.add(
+        Polyline(
+          points: segment.points,
+          strokeWidth: width * 1.45,
+          color: color.withValues(alpha: 0.12 + segment.heatLevel * 0.04),
           strokeCap: StrokeCap.round,
           strokeJoin: StrokeJoin.round,
         ),
@@ -254,7 +265,7 @@ class _HeatmapContentState extends State<_HeatmapContent> {
       core.add(
         Polyline(
           points: segment.points,
-          strokeWidth: width,
+          strokeWidth: width * 0.9,
           color: color.withValues(alpha: opacity),
           strokeCap: StrokeCap.round,
           strokeJoin: StrokeJoin.round,
@@ -264,7 +275,7 @@ class _HeatmapContentState extends State<_HeatmapContent> {
 
     _cachedSourceSegments = allSegments;
     _cachedBounds = bounds;
-    _cachedPolylines = [...glow, ...core];
+    _cachedPolylines = [...outerGlow, ...innerGlow, ...core];
     return _cachedPolylines;
   }
 

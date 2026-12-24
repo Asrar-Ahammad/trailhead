@@ -1,3 +1,6 @@
+import '../../../core/di/dependency_injection.dart';
+import '../../../features/ai/application/voice_coach.dart';
+import '../../../features/ai/data/nightly_memory_sync.dart';
 import '../../../features/run_tracking/application/workout_notification_updates.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../features/run_tracking/state_management/run_tracking_route_snapshots.dart';
@@ -32,6 +35,7 @@ import '../../../features/run_tracking/state_management/run_tracking_state_live_
 export '../../../features/run_tracking/state_management/run_tracking_state_live_session.dart';
 
 class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver {
+  final VoiceCoach voice;
   final FlutterTts _flutterTts = FlutterTts();
   final LiveSessionRepository _sessions;
   final SharedPreferences _preferences;
@@ -72,6 +76,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   double _lastSplitDistanceM = 0.0;
 
   RunTrackerCubit({
+    required this.voice,
     required LiveSessionRepository sessions,
     required SharedPreferences preferences,
     required ShoeService shoeService,
@@ -115,31 +120,45 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
 
   void _initTts() {
     _flutterTts.setLanguage("en-US");
-    _flutterTts.setSpeechRate(0.5);
+    _flutterTts.setSpeechRate(VoiceCoach.systemTtsRate(voice.speed));
     _flutterTts.setVolume(1.0);
     _flutterTts.setPitch(1.0);
   }
 
-  void _handleSplitReached(
-    double distance,
-    int splitTimeS,
-    int paceSPerKm,
-  ) async {
+  int _cueRevision = 0;
+
+  void _stopWorkoutVoice() {
+    _cueRevision++;
+    unawaited(voice.stop().catchError((Object _) {}));
+    unawaited(_flutterTts.stop().then<void>((_) {}, onError: (Object _) {}));
+  }
+
+  Future<void> _handleSplitReached(double distance, int paceSPerKm) async {
     unawaited(_haptics.heavyImpact());
+    if (voice.intervalMinutes != 0) return;
+    await _announce(spokenSplit(distance, paceSPerKm));
+  }
 
-    final prefs = _preferences;
-    final audioCuesEnabled = prefs.getBool('audio_cues_enabled') ?? true;
+  Future<void> _announce(String phrase) async {
+    if (!(_preferences.getBool('audio_cues_enabled') ?? true)) return;
 
-    if (audioCuesEnabled) {
-      final int paceMin = (paceSPerKm / 60).floor();
-      final int paceSec = (paceSPerKm % 60).round();
-
-      final String distStr = distance % 1 == 0
-          ? distance.toInt().toString()
-          : distance.toStringAsFixed(1);
-      final String text =
-          "Kilometer $distStr. Split pace $paceMin minutes $paceSec seconds.";
-      await _flutterTts.speak(text);
+    final revision = ++_cueRevision;
+    final watch = Stopwatch()..start();
+    try {
+      if (voice.enabled) {
+        if (await voice.speak(phrase, live: true)) return;
+        if (!voice.enabled || voice.volume == 0) return;
+      }
+      if (revision != _cueRevision ||
+          state.status != 'running' ||
+          watch.elapsed.inSeconds >= 8 ||
+          !(_preferences.getBool('audio_cues_enabled') ?? true)) {
+        return;
+      }
+      await _flutterTts.setSpeechRate(VoiceCoach.systemTtsRate(voice.speed));
+      await _flutterTts.speak(phrase);
+    } catch (_) {
+      // Audio failures must never interrupt tracking.
     }
   }
 
@@ -338,6 +357,10 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
       final activeRun = orphanedRuns.last;
       _durationS = activeRun.durationS ?? 0;
       _distanceM = activeRun.distanceM ?? 0.0;
+      _audioCueFrequency = _preferences.getDouble('audio_cue_frequency') == 0.5 ? 0.5 : 1.0;
+      _lastSplitIndex = (_distanceM / (1000 * _audioCueFrequency)).floor();
+      _lastSplitTimeS = _durationS;
+      _lastSplitDistanceM = _distanceM;
       _elevation.gain = activeRun.elevationGainM ?? 0.0;
       if (activeRun.clientRunId case final id?) {
         _pointSequence = await _sessions.lastSequence(id);
@@ -430,6 +453,9 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   }
 
   Future<void> _startNewRun() async {
+    _stopWorkoutVoice();
+    _analysisService.library.prioritizeWorkout();
+    voice.cancelInstall();
     try {
       final notifStatus = await Permission.notification.status;
       if (!notifStatus.isGranted) {
@@ -519,6 +545,10 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     _runTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (state.status == 'running') {
         _durationS++;
+        if (_durationS % 300 == 0) {
+          final update = timedUpdate(_durationS, _distanceM, voice.intervalMinutes);
+          if (update != null) unawaited(_announce(update));
+        }
 
         // Rolling cadence check
         final now = DateTime.now();
@@ -612,12 +642,28 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
     final elapsedSeconds =
         position.timestamp.difference(anchor.timestamp).inMilliseconds / 1000;
     if (_pointSequence == 0) {
-      if (!TrackingCalcs.confirmsMovement(
+      final confirmedStrict = TrackingCalcs.confirmsMovement(
         distanceM: distance,
         elapsedSeconds: elapsedSeconds,
         previousAccuracyM: anchor.accuracy,
         accuracyM: position.accuracy,
-      )) {
+      );
+      final fastStartThreshold = max(
+        8.0,
+        min(anchor.accuracy, position.accuracy) * 0.9,
+      );
+      final confirmedFastStart =
+          elapsedSeconds > 0 &&
+          distance >= fastStartThreshold &&
+          !TrackingCalcs.isGpsJump(distance, elapsedSeconds, position.accuracy);
+      if (!confirmedStrict && !confirmedFastStart) {
+        // Replace a coarse initial anchor when GPS accuracy meaningfully improves
+        // so the first polyline segment isn't delayed by the old error radius.
+        if (position.accuracy + 2.0 < anchor.accuracy) {
+          _lastPosition = position;
+          _lastRecordedAt = position.timestamp;
+          emit(state.copyWith(initialPosition: position));
+        }
         return;
       }
       // Keep the initial fix off the saved route until travel is confirmed.
@@ -663,7 +709,6 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
       final splitDistanceKm = (_distanceM - _lastSplitDistanceM) / 1000;
       _handleSplitReached(
         currentSplitIndex * _audioCueFrequency,
-        splitTimeS,
         (splitTimeS / splitDistanceKm).round(),
       );
       _lastSplitIndex = currentSplitIndex;
@@ -836,6 +881,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   }
 
   Future<void> pauseRun() async {
+    _stopWorkoutVoice();
     if (state.status != 'running' || _changingWorkout) return;
 
     emit(state.copyWith(status: 'paused'));
@@ -877,6 +923,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   }
 
   Future<RunIsar?> stopRun() async {
+    _stopWorkoutVoice();
     debugPrint(
       '[STOP_RUN] Called. state.status=${state.status}, clientRunId=${state.clientRunId}',
     );
@@ -926,6 +973,11 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
         try {
           final analysisService = _analysisService;
           await analysisService.refreshPerformanceSummary();
+          if (getIt.isRegistered<NightlyMemorySync>()) {
+            unawaited(getIt<NightlyMemorySync>().refreshNow());
+          }
+          unawaited(analysisService.notifyMilestone(completedRun));
+          if (!analysisService.automatic) return;
           await analysisService.generateAnalysisForRun(completedRun);
         } catch (e) {
           debugPrint('[STOP_RUN] AI Analysis background error: $e');
@@ -939,6 +991,7 @@ class RunTrackerCubit extends Cubit<RunTrackerState> with WidgetsBindingObserver
   }
 
   Future<void> discardRun() async {
+    _stopWorkoutVoice();
     if (_changingWorkout || state.clientRunId == null) return;
 
     final clientRunId = state.clientRunId!;
